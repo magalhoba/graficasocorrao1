@@ -314,6 +314,14 @@ def api(environ, metodo, caminho):
                 "ready": sum(p.get("state") == "Pronto para retirada" for p in pedidos),
                 "delivered": sum(p.get("state") == "Entregue" for p in pedidos),
                 "bySector": sorted([[sector, sum(p.get("sector") == sector for p in pedidos)] for sector in {p.get("sector") for p in pedidos}], key=lambda row: -row[1]),
+                "requests": [
+                    {"id": p.get("id"), "sector": p.get("sector", ""), "requester": p.get("requester", ""),
+                     "material": item["material"], "quantity": item["quantity"], "state": p.get("state", ""),
+                     "urgent": p.get("urgent", False), "needed": p.get("needed", ""),
+                     "time": p.get("history", [{}])[0].get("time"),
+                     "receivedBy": (p.get("receivedBy") or {}).get("name", "")}
+                    for p in pedidos for item in (p.get("items") or [{"material": p.get("material", ""), "quantity": p.get("quantity", 0)}])
+                ],
                 "deliveries": [
                     {"id": p.get("id"), "sector": p.get("sector", ""), "material": item["material"],
                      "quantity": amount, "time": next((e.get("time") for e in reversed(p.get("history", [])) if e.get("state") == "Entregue"), None),

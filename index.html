@@ -57,11 +57,11 @@ body.staff-mode main>nav{display:none}
 <section id="queue" class="card" hidden><h2 id="queue-title">Acesso da gráfica</h2><p id="login-intro" class="muted">Entre com seu usuário e senha para acessar os pedidos e a fila de produção.</p><form id="staff-access" class="grid"><label>Usuário<input id="staff-login" required maxlength="80" autocomplete="username" placeholder="Seu usuário"></label><label>Senha<input id="staff-password" type="password" required maxlength="200" autocomplete="current-password"></label><div class="actions"><button class="primary" type="submit">Entrar</button></div></form><div id="staff-workspace" hidden><div class="staff-bar"><p id="staff-name"></p><button type="button" id="logout">Sair</button></div><div class="staff-tabs" role="tablist" aria-label="Área da gráfica"><button type="button" id="tab-requests" role="tab" aria-selected="true" aria-controls="staff-requests">Solicitações</button><button type="button" id="tab-settings" role="tab" aria-selected="false" aria-controls="staff-settings">Ajustes</button><button type="button" id="tab-reports" role="tab" aria-selected="false" aria-controls="staff-reports" hidden>Relatórios</button></div><div id="staff-requests" role="tabpanel" aria-labelledby="tab-requests"><div id="metrics" class="metrics"></div><div class="actions"><button type="button" id="refresh">Atualizar fila</button></div><div class="grid"><label>Buscar por setor, impresso ou protocolo<input id="search"></label><label>Etapa<select id="filter"><option value="">Todas as etapas</option></select></label></div><p class="muted" id="count" aria-live="polite"></p><div id="orders" class="orders"></div></div>
 <div id="staff-settings" role="tabpanel" aria-labelledby="tab-settings" hidden><div class="team-panel"><h3>Adicionar impresso ao catálogo</h3><form id="add-material" class="grid"><label>Nome do impresso<input name="name" required maxlength="160"></label><div class="actions"><button class="primary">Adicionar impresso</button></div></form></div>
 <div id="user-panel" class="team-panel" hidden><h3>Cadastrar integrante da equipe</h3><form id="add-user" class="grid"><label>Nome completo<input name="name" required maxlength="100" autocomplete="off"></label><label>Usuário<input name="login" required pattern="[a-zA-Z0-9._-]{3,80}" maxlength="80" autocomplete="off"></label><label>Perfil<select name="role"><option value="equipe">Equipe da gráfica</option><option value="admin">Administrador</option></select></label><label>Senha individual<input name="password" type="password" required minlength="10" maxlength="200" autocomplete="new-password"></label><div class="actions"><button class="primary">Cadastrar integrante</button></div></form></div></div><div id="staff-reports" role="tabpanel" aria-labelledby="tab-reports" hidden>
-<p class="muted">Indicadores dos pedidos registrados neste sistema. O volume de impressos considera as quantidades entregues.</p>
+<p class="muted">Indicadores dos pedidos registrados neste sistema. Solicitações e entregas são apresentadas separadamente.</p>
 <div class="report-filters"><label>Mês<select id="report-month"><option value="">Todos</option></select></label><label>Ano<select id="report-year"><option value="">Todos</option></select></label><label>Setor<select id="report-sector"><option value="">Todos</option></select></label><label>Turno<select id="report-shift"><option value="">Todos</option><option>Manhã</option><option>Tarde</option><option>Noite</option></select></label></div>
 <div id="report-metrics" class="report-metrics"></div>
-<div class="report-grid"><section class="report-card"><h3>Quantidade entregue por setor</h3><div id="report-sectors" class="report-bars"></div></section><section class="report-card"><h3>Quantidade entregue por tipo de impresso</h3><div id="report-materials" class="report-bars"></div></section><section class="report-card"><h3>Entregas por turno</h3><div id="report-shifts" class="report-bars"></div></section><section class="report-card"><h3>Quantidade entregue por mês</h3><div id="report-months" class="report-bars"></div></section></div>
-<section class="report-card"><h3>Entregas registradas</h3><div class="report-table-scroll"><table class="report-table"><thead><tr><th>Data e hora</th><th>Setor</th><th>Impresso</th><th>Turno</th><th>Funcionário</th><th>Quantidade</th></tr></thead><tbody id="report-rows"></tbody></table></div></section>
+<div class="report-grid"><section class="report-card"><h3>Quantidade solicitada por setor</h3><div id="report-request-sectors" class="report-bars"></div></section><section class="report-card"><h3>Quantidade solicitada por impresso</h3><div id="report-request-materials" class="report-bars"></div></section><section class="report-card"><h3>Quantidade entregue por setor</h3><div id="report-sectors" class="report-bars"></div></section><section class="report-card"><h3>Quantidade entregue por tipo de impresso</h3><div id="report-materials" class="report-bars"></div></section><section class="report-card"><h3>Entregas por turno</h3><div id="report-shifts" class="report-bars"></div></section><section class="report-card"><h3>Quantidade entregue por mês</h3><div id="report-months" class="report-bars"></div></section></div>
+<section class="report-card"><h3>Solicitações registradas</h3><div class="report-table-scroll"><table class="report-table"><thead><tr><th>Data e hora</th><th>Protocolo</th><th>Setor</th><th>Solicitante</th><th>Impresso</th><th>Quantidade</th><th>Etapa</th><th>Recebido por</th></tr></thead><tbody id="report-request-rows"></tbody></table></div></section><section class="report-card"><h3>Entregas registradas</h3><div class="report-table-scroll"><table class="report-table"><thead><tr><th>Data e hora</th><th>Setor</th><th>Impresso</th><th>Turno</th><th>Funcionário</th><th>Quantidade</th></tr></thead><tbody id="report-rows"></tbody></table></div></section>
 </div></div></section>
 <p class="foot">Guarde seu protocolo para consultar o pedido. Use este formulário para material gráfico.</p>
 </main>
@@ -924,10 +924,10 @@ function prepareReportFilters() {
   monthNames.forEach((month,index) => {const option=element('option',month);option.value=String(index+1).padStart(2,'0');$('report-month').append(option);});
   $('report-year').replaceChildren(element('option','Todos'));
   $('report-year').firstChild.value = '';
-  for (const year of [...new Set(reportData.deliveries.map(item => deliveryDate(item)?.year).filter(Boolean))].sort().reverse()) $('report-year').append(element('option',year));
+  for (const year of [...new Set([...reportData.requests,...reportData.deliveries].map(item => deliveryDate(item)?.year).filter(Boolean))].sort().reverse()) $('report-year').append(element('option',year));
   $('report-sector').replaceChildren(element('option','Todos'));
   $('report-sector').firstChild.value = '';
-  for (const sector of [...new Set(reportData.deliveries.map(item => item.sector))].sort((a,b)=>a.localeCompare(b,'pt-BR'))) $('report-sector').append(element('option',sector));
+  for (const sector of [...new Set([...reportData.requests,...reportData.deliveries].map(item => item.sector))].sort((a,b)=>a.localeCompare(b,'pt-BR'))) $('report-sector').append(element('option',sector));
 }
 function reportBars(id, rows) {
   const max = Math.max(1,...rows.map(row => row[1]));
@@ -949,18 +949,32 @@ function renderReport() {
     (!$('report-year').value || item.parts.year === $('report-year').value) &&
     (!$('report-sector').value || item.sector === $('report-sector').value) &&
     (!$('report-shift').value || deliveryShift(item.parts) === $('report-shift').value));
+  const requests = reportData.requests.map(item => ({...item,parts:deliveryDate(item)})).filter(item => item.parts &&
+    (!$('report-month').value || item.parts.month === $('report-month').value) &&
+    (!$('report-year').value || item.parts.year === $('report-year').value) &&
+    (!$('report-sector').value || item.sector === $('report-sector').value) &&
+    (!$('report-shift').value || deliveryShift(item.parts) === $('report-shift').value));
   const total = selected.reduce((sum,item) => sum+item.quantity,0);
-  $('report-metrics').replaceChildren(...[['Unidades entregues',total],['Entregas',selected.length],['Setores atendidos',new Set(selected.map(item=>item.sector)).size],['Tipos de impresso',new Set(selected.map(item=>item.material)).size]].map(([label,value])=>{
+  const requestedTotal = requests.reduce((sum,item) => sum+item.quantity,0);
+  const requestCount = new Set(requests.map(item=>item.id)).size;
+  $('report-metrics').replaceChildren(...[['Pedidos',requestCount],['Unidades solicitadas',requestedTotal],['Unidades entregues',total],['Pedidos urgentes',new Set(requests.filter(item=>item.urgent).map(item=>item.id)).size],['Aguardando recebimento',new Set(requests.filter(item=>!item.receivedBy).map(item=>item.id)).size],['Entregas',new Set(selected.map(item=>item.id)).size]].map(([label,value])=>{
     const item=element('div','','report-stat');item.append(element('strong',value.toLocaleString('pt-BR')),element('span',label));return item;
   }));
-  function grouped(key) {
-    const values=new Map();for(const item of selected)values.set(key(item),(values.get(key(item))||0)+item.quantity);
+  function grouped(items,key) {
+    const values=new Map();for(const item of items)values.set(key(item),(values.get(key(item))||0)+item.quantity);
     return [...values].sort((a,b)=>b[1]-a[1]);
   }
-  reportBars('report-sectors',grouped(item=>item.sector));
-  reportBars('report-materials',grouped(item=>item.material));
-  reportBars('report-shifts',grouped(item=>deliveryShift(item.parts)));
+  reportBars('report-request-sectors',grouped(requests,item=>item.sector));
+  reportBars('report-request-materials',grouped(requests,item=>item.material));
+  reportBars('report-sectors',grouped(selected,item=>item.sector));
+  reportBars('report-materials',grouped(selected,item=>item.material));
+  reportBars('report-shifts',grouped(selected,item=>deliveryShift(item.parts)));
   reportBars('report-months',monthNames.map((name,index)=>[name,selected.filter(item=>Number(item.parts.month)===index+1).reduce((sum,item)=>sum+item.quantity,0)]));
+  $('report-request-rows').replaceChildren(...requests.sort((a,b)=>b.time-a.time).slice(0,100).map(item=>{
+    const row=element('tr','');
+    for(const value of [stamp(item.time),item.id,item.sector,item.requester,item.material,item.quantity.toLocaleString('pt-BR'),item.state,item.receivedBy||'Aguardando'])row.append(element('td',value));
+    return row;
+  }));
   $('report-rows').replaceChildren(...selected.sort((a,b)=>b.time-a.time).slice(0,100).map(item=>{
     const row=element('tr','');
     for(const value of [stamp(item.time),item.sector,item.material,deliveryShift(item.parts),item.staff||'Não informado',item.quantity.toLocaleString('pt-BR')])row.append(element('td',value));
