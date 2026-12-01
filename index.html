@@ -11,6 +11,12 @@ main{padding:2.25rem 1.25rem 4rem}h1,h2,h3,p{margin:0}h1{font-size:clamp(2rem,5v
 button{border:1px solid var(--line);color:var(--green);background:white;border-radius:.55rem;padding:.6rem .85rem;font-weight:650}button[aria-pressed=true],button.primary{color:white;background:var(--green);border-color:var(--green)}button:hover{box-shadow:0 0 0 2px #0c655823}
 .card,.order{background:white;border:1px solid var(--line);border-radius:.85rem;padding:1.2rem}.layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:1rem}.side{align-self:start;background:#e0efe8}.side p{color:var(--muted);margin-top:.6rem}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin:1rem 0}.wide{grid-column:1/-1}label{display:block;font-size:.9rem;font-weight:650}input,select,textarea{margin-top:.3rem;width:100%;padding:.6rem .7rem;border-radius:.45rem;border:1px solid #aebfb8;color:inherit;background:white}textarea{min-height:5rem;resize:vertical}select{appearance:none;background:linear-gradient(45deg,transparent 50%,var(--green) 50%) calc(100% - 17px) 50%/6px 6px no-repeat,linear-gradient(135deg,var(--green) 50%,transparent 50%) calc(100% - 11px) 50%/6px 6px no-repeat white;padding-right:2rem}.check{display:flex;align-items:center;gap:.45rem}.check input{width:auto;margin:0}.muted{color:var(--muted)}#notice:not(:empty){padding:.65rem .9rem;margin-bottom:.9rem;background:#d5f0e2;color:#174334;border-radius:.5rem}.actions,.order-head{display:flex;gap:.65rem;flex-wrap:wrap;align-items:center}.order-head{justify-content:space-between}.orders{display:grid;gap:.8rem;margin-top:.85rem}.badge{background:#e4eee9;border-radius:10rem;padding:.22rem .6rem;font-size:.88rem;font-weight:650}.badge.urgent{background:#ffe7c5;color:#673b09}.order p{margin-top:.4rem;overflow-wrap:anywhere}details{margin-top:.75rem}summary{cursor:pointer;color:var(--green);font-weight:650}ol{padding-left:1.35rem}.foot{margin-top:1rem;color:var(--muted);font-size:.86rem}[hidden]{display:none!important}
 @media (max-width:700px){.layout,.grid{grid-template-columns:1fr}.wide{grid-column:auto}main{padding-top:1.45rem}.card{padding:1rem}.sub{font-size:.77rem}}
+
+:root{color:#173c42;background:#f3f7fa;--green:#087b80;--line:#dce7eb;--muted:#526b76}
+header{background:#fff;color:#173c42;border-bottom:1px solid var(--line);padding:1.2rem 1.5rem}.logo{background:#087b80;color:white;border-radius:14px}.sub{color:#526b76}.demo{border-color:#cce3e5;color:#087b80;background:#effafa}
+main{max-width:1200px;padding-top:2.8rem}h1{letter-spacing:-.045em;font-weight:750}.intro{line-height:1.7}nav{background:#e6eef2;border-radius:16px;padding:6px;width:fit-content;gap:4px;margin:1.8rem 0}nav button{background:transparent;border:0;color:#425d68;padding:.85rem 1.1rem;border-radius:11px}nav button[aria-pressed=true]{background:#fff;color:#086e75;box-shadow:0 3px 12px #163d4810}
+.card{border-radius:22px;padding:1.65rem;box-shadow:0 8px 30px #213c4806}.side{background:#e3f4f3;border:0}.side h2{color:#086e75}input,select,textarea{border-color:#cad9df;border-radius:10px;padding:.85rem;background:#fbfdfe;min-height:48px}button{min-height:48px;border-radius:10px;padding:.7rem 1rem}button.primary{background:#087b80;border-color:#087b80}.grid{gap:1.25rem;margin:1.4rem 0}.order{padding:1.35rem;border-radius:16px;border-left:4px solid #087b80}.order h3{font-size:1.05rem;overflow-wrap:anywhere}.badge{background:#e2f4f1;color:#146658}.catalog-list button{font-size:.95rem;font-weight:550;padding:1rem;background:#f8fbfc;border-radius:12px}.catalog-list{gap:.85rem}.team-panel{margin-top:1.5rem;padding-top:1.5rem;border-top:1px solid var(--line)}#staff-name{font-weight:700;color:#087b80}.metrics{display:flex;gap:1rem;flex-wrap:wrap;margin:1rem 0}.metrics span{background:#eaf5f6;padding:.7rem 1rem;border-radius:12px}.foot{font-size:.9rem}li{margin-bottom:.55rem}
+@media(max-width:700px){main{padding:1.5rem 1rem 3rem}.demo{display:none}header{padding:1rem}nav{width:100%;display:grid;grid-template-columns:1fr 1fr}nav button{padding:.7rem .4rem;font-size:.9rem}.card{padding:1.2rem;border-radius:16px}.layout{gap:1rem}.side{padding:1.2rem}.grid{gap:1rem}.actions button,#request>button{flex:1;width:100%}.order-head{align-items:flex-start}.order{padding:1rem}.metrics{gap:.5rem}.metrics span{flex:1;min-width:100px}h1{font-size:2.2rem}}
 </style>
 </head>
 <body>
@@ -42,7 +48,9 @@ button{border:1px solid var(--line);color:var(--green);background:white;border-r
 <p class="muted" id="catalog-count" aria-live="polite"></p>
 <ul id="catalog-list" class="catalog-list"></ul>
 </section>
-<section id="queue" class="card" hidden><h2>Fila de produção</h2><form id="staff-access" class="grid"><label>Senha da equipe<input id="staff-password" type="password" required maxlength="200" autocomplete="current-password"></label><div class="actions"><button class="primary" type="submit">Abrir fila</button></div></form><div id="staff-workspace" hidden><div class="actions"><button type="button" id="refresh">Atualizar fila</button><button type="button" id="logout">Encerrar acesso</button></div><div class="grid"><label>Buscar por setor, impresso ou protocolo<input id="search"></label><label>Etapa<select id="filter"><option value="">Todas as etapas</option></select></label></div><p class="muted" id="count" aria-live="polite"></p><div id="orders" class="orders"></div></div></section>
+<section id="queue" class="card" hidden><h2>Fila de produção</h2><form id="staff-access" class="grid"><label>Usuário<input id="staff-login" required maxlength="80" autocomplete="username" placeholder="Seu usuário"></label><label>Senha<input id="staff-password" type="password" required maxlength="200" autocomplete="current-password"></label><div class="actions"><button class="primary" type="submit">Entrar</button></div></form><div id="staff-workspace" hidden><p id="staff-name"></p><div id="metrics" class="metrics"></div><div class="actions"><button type="button" id="refresh">Atualizar fila</button><button type="button" id="logout">Encerrar acesso</button></div><div class="grid"><label>Buscar por setor, impresso ou protocolo<input id="search"></label><label>Etapa<select id="filter"><option value="">Todas as etapas</option></select></label></div><p class="muted" id="count" aria-live="polite"></p><div id="orders" class="orders"></div>
+<div class="team-panel"><h3>Adicionar impresso ao catálogo</h3><form id="add-material" class="grid"><label>Nome do impresso<input name="name" required maxlength="160"></label><div class="actions"><button class="primary">Adicionar impresso</button></div></form></div>
+<div id="user-panel" class="team-panel" hidden><h3>Cadastrar integrante da equipe</h3><form id="add-user" class="grid"><label>Nome completo<input name="name" required maxlength="100" autocomplete="off"></label><label>Usuário<input name="login" required pattern="[a-zA-Z0-9._-]{3,80}" maxlength="80" autocomplete="off"></label><label>Senha individual<input name="password" type="password" required minlength="10" maxlength="200" autocomplete="new-password"></label><div class="actions"><button class="primary">Cadastrar integrante</button></div></form></div></div></section>
 <p class="foot">Guarde seu protocolo para consultar o pedido. Use este formulário para material gráfico.</p>
 </main>
 <script>
@@ -514,6 +522,7 @@ const transitions = {
 };
 let orders = [];
 let authorization = '';
+let staffUser = null;
 const date = (value) => value ? value.split('-').reverse().join('/') : 'A definir';
 const stamp = (value) => new Intl.DateTimeFormat('pt-BR', {dateStyle:'short',timeStyle:'short',timeZone:'America/Sao_Paulo'}).format(new Date(value));
 function element(tag, text, className) {
@@ -560,7 +569,7 @@ function show(id) {
   }
   notice('');
   if (id === 'queue' && authorization) refreshQueue().catch(report);
-  if (id === 'catalog') renderCatalog();
+  if (id === 'catalog') loadCatalog().catch(report);
 }
 for (const button of document.querySelectorAll('[data-view]')) button.addEventListener('click', () => show(button.dataset.view));
 for (const sector of catalog.sectors) $('sector').append(element('option', sector));
@@ -627,12 +636,26 @@ function orderCard(order, staff) {
   if (order.specs) card.append(element('p', 'Especificações: ' + order.specs));
   if (order.reason) card.append(element('p', 'Motivo da urgência: ' + order.reason));
   if (order.delivery) card.append(element('p', 'Entregue a ' + order.delivery.recipient + ' · ' + order.delivery.quantity + ' un.'));
+  card.append(element('p', order.receivedBy ? 'Recebimento confirmado por ' + order.receivedBy.name + ' · ' + stamp(order.receivedAt) : 'Aguardando confirmação de recebimento pela gráfica.', 'muted'));
   const history = element('details', '');
   const list = element('ol', '');
-  for (const event of order.history) list.append(element('li', event.state + ' · ' + stamp(event.time) + (event.note ? ' · ' + event.note : '')));
+  for (const event of order.history) list.append(element('li', event.state + ' · ' + stamp(event.time) + (event.actor ? ' · ' + event.actor.name : '') + (event.note ? ' · ' + event.note : '')));
   history.append(element('summary', 'Histórico do pedido'), list);
   card.append(history);
-  if (staff && order.state !== 'Entregue') card.append(editor(order));
+  if (staff && !order.receivedBy && order.state !== 'Entregue') {
+    const receive = element('button', 'Confirmar recebimento', 'primary');
+    receive.type = 'button';
+    receive.addEventListener('click', async () => {
+      receive.disabled = true;
+      try {
+        await api('/api/orders/' + order.id + '/status', {staff:true, data:{version:order.version, state:order.state, estimate:order.estimate, confirm:true}});
+        await refreshQueue();
+        notice('Recebimento confirmado em seu nome.');
+      } catch (error) { report(error); } finally { receive.disabled = false; }
+    });
+    card.append(receive);
+  }
+  if (staff && order.receivedBy && order.state !== 'Entregue') card.append(editor(order));
   return card;
 }
 function field(label, control) {
@@ -724,6 +747,11 @@ function queue() {
   visible.sort((a,b) => Number(b.urgent) - Number(a.urgent) || a.needed.localeCompare(b.needed) || a.serial - b.serial);
   $('count').textContent = visible.length ? visible.length + (visible.length === 1 ? ' pedido exibido' : ' pedidos exibidos') : 'Nenhum pedido nesta fila.';
   $('orders').replaceChildren(...visible.map((order) => orderCard(order, true)));
+  $('metrics').replaceChildren(...[
+    orders.filter(o => !o.receivedBy && o.state !== 'Entregue').length + ' aguardando recebimento',
+    orders.filter(o => o.state === 'Em produção').length + ' em produção',
+    orders.filter(o => o.state === 'Pronto para retirada').length + ' prontos'
+  ].map(text => element('span', text)));
 }
 $('search').addEventListener('input', queue);
 $('filter').addEventListener('change', queue);
@@ -740,9 +768,11 @@ $('staff-access').addEventListener('submit', async (event) => {
   const button = event.submitter || event.currentTarget.querySelector('button');
   if (button.disabled) return;
   button.disabled = true;
-  const credential = new TextEncoder().encode('grafica:' + password.value);
-  authorization = 'Basic ' + btoa(String.fromCharCode(...credential));
   try {
+    staffUser = await api('/api/login', {data:{login:$('staff-login').value, password:password.value}});
+    authorization = 'Bearer ' + staffUser.token;
+    $('staff-name').textContent = 'Olá, ' + staffUser.name;
+    $('user-panel').hidden = !staffUser.admin;
     await refreshQueue();
     $('staff-access').hidden = true;
     $('staff-workspace').hidden = false;
@@ -756,14 +786,41 @@ $('staff-access').addEventListener('submit', async (event) => {
   }
 });
 $('refresh').addEventListener('click', () => refreshQueue().catch(report));
-$('logout').addEventListener('click', () => {
+$('logout').addEventListener('click', async () => {
+  try { await api('/api/logout', {staff:true,data:{}}); } catch (error) { report(error); return; }
   authorization = '';
+  staffUser = null;
   orders = [];
   queue();
   $('staff-workspace').hidden = true;
   $('staff-access').hidden = false;
   notice('Acesso da equipe encerrado.');
 });
+
+async function loadCatalog() {
+  const additional = await api('/api/catalog');
+  catalog.materials = [...new Set([...catalog.materials, ...additional])].sort((a,b) => a.localeCompare(b, 'pt-BR'));
+  $('materials').replaceChildren(...catalog.materials.map(name => element('option', name)));
+  renderCatalog();
+}
+for (const [id, path] of [['add-material','/api/catalog'], ['add-user','/api/users']]) {
+  $(id).addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('button');
+    if (button.disabled) return;
+    button.disabled = true;
+    try {
+      const data = Object.fromEntries(new FormData(form));
+      if (id === 'add-material' && catalog.materials.some(name => normalizeSearch(name) === normalizeSearch(data.name))) throw new Error('Este impresso já existe no catálogo.');
+      await api(path, {staff:true,data});
+      form.reset();
+      if (id === 'add-material') await loadCatalog();
+      notice(id === 'add-material' ? 'Impresso adicionado ao catálogo de todos os setores.' : 'Integrante cadastrado. Já pode entrar com sua conta individual.');
+    } catch (error) { notice(error.message); } finally { button.disabled = false; }
+  });
+}
+loadCatalog().catch(report);
 </script>
 </body>
 </html>

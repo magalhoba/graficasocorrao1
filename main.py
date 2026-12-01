@@ -5,6 +5,11 @@ from app import application
 app = Flask(__name__, static_folder=None)
 
 
+@app.post("/api/login")
+@app.post("/api/logout")
+@app.post("/api/users")
+@app.get("/api/catalog")
+@app.post("/api/catalog")
 @app.get("/")
 @app.get("/api/queue")
 @app.get("/api/health")

@@ -12,7 +12,7 @@ with tempfile.TemporaryDirectory() as pasta:
     app.DB_PATH = Path(pasta) / "grafica.sqlite3"
     app.inicializar()
     os.environ["GRAFICA_SENHA_EQUIPE"] = "teste-local"
-    auth = "Basic " + base64.b64encode(b"grafica:teste-local").decode()
+    auth = ""
 
     def call(method, path, data=None, staff=False):
         raw = json.dumps(data).encode() if data else b""
@@ -26,6 +26,21 @@ with tempfile.TemporaryDirectory() as pasta:
         answer = b"".join(app.application(env, lambda code, _: status.append(code)))
         return int(status[0].split()[0]), answer
 
+    assert call("POST", "/api/login", {"login":"administrador", "password":"errada"})[0] == 401
+    status, body = call("POST", "/api/login", {"login":"administrador", "password":"teste-local"})
+    assert status == 200
+    auth = "Bearer " + json.loads(body)["token"]
+    user = {"login":"maria", "name":"Maria Silva", "password":"senha-individual-123"}
+    assert call("POST", "/api/users", user, True)[0] == 201
+    assert call("POST", "/api/users", user, True)[0] == 409
+    status, body = call("POST", "/api/login", {"login":"maria", "password":user["password"]})
+    assert status == 200
+    auth = "Bearer " + json.loads(body)["token"]
+    assert call("POST", "/api/users", user, True)[0] == 403
+    assert call("POST", "/api/catalog", {"name":"Novo impresso"})[0] == 401
+    assert call("POST", "/api/catalog", {"name":"Novo impresso"}, True)[0] == 201
+    assert call("POST", "/api/catalog", {"name":"NOVO IMPRESSO"}, True)[0] == 409
+    assert json.loads(call("GET", "/api/catalog")[1]) == ["Novo impresso"]
     assert call("GET", "/")[0] == 200
     assert call("GET", "/api/queue")[0] == 401
     assert call("POST", "/api/orders", {"sector": "CME"})[0] == 400
@@ -39,6 +54,13 @@ with tempfile.TemporaryDirectory() as pasta:
     path = "/api/orders/" + code + "/status"
     assert call("POST", path, {"state": "Em análise", "version": 1})[0] == 401
     assert call("POST", path, {"state": "Entregue", "version": 1}, True)[0] == 400
+    confirmation = {"state":"Recebido", "version":order["version"], "confirm":True}
+    status, body = call("POST", path, confirmation, True)
+    assert status == 200, body
+    order = json.loads(body)
+    assert order["receivedBy"]["login"] == "maria"
+    assert order["history"][-1]["actor"]["name"] == "Maria Silva"
+    assert call("POST", path, confirmation, True)[0] == 409
     for state in ["Em análise", "Aguardando ajuste", "Em análise", "Em produção", "Pronto para retirada", "Entregue"]:
         payload = dict(state=state, version=order["version"], estimate="2026-12-10",
                        recipient="Teste recebimento", deliveredQuantity=15, note="Teste de fluxo")
@@ -50,5 +72,7 @@ with tempfile.TemporaryDirectory() as pasta:
     status, body = call("POST", "/api/consult", {"id": code})
     order = json.loads(body)
     assert status == 200 and order["state"] == "Entregue"
-    assert order["delivery"]["quantity"] == 15 and len(order["history"]) == 7
+    assert order["delivery"]["quantity"] == 15 and len(order["history"]) == 8
+    assert call("POST", "/api/logout", {"logout":True}, True)[0] == 200
+    assert call("GET", "/api/queue", staff=True)[0] == 401
     print("Criação, consulta, autenticação, conflito, entrega e persistência validados.")
