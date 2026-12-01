@@ -648,7 +648,10 @@ function addItemRow() {
   quantity.placeholder = 'Quantidade'; quantity.required = true;
   const remove = element('button', 'Remover');
   remove.type = 'button'; remove.className = 'remove-item';
-  remove.addEventListener('click', () => {if ($('request-items').children.length > 1) row.remove();});
+  remove.addEventListener('click', () => {
+    if ($('request-items').children.length > 1) row.remove();
+    for (const button of $('request-items').querySelectorAll('.remove-item')) button.hidden = $('request-items').children.length === 1;
+  });
   row.append(field('Impresso', material), field('Quantidade', quantity), remove);
   $('request-items').append(row);
   remove.hidden = $('request-items').children.length === 1;
