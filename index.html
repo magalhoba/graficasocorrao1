@@ -1,0 +1,760 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gráfica | Socorrão 1</title>
+<style>
+:root{font:16px/1.5 'Segoe UI',system-ui,sans-serif;color:#162d2a;background:#eff5f2;--green:#065b4c;--line:#d4e2dc;--muted:#4c655e}
+*{box-sizing:border-box}body{margin:0}button,input,select,textarea{font:inherit}button{cursor:pointer}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #b36a14;outline-offset:2px}
+header{background:#0b3b33;color:white;padding:1.1rem 1.4rem}.bar,main{max-width:1110px;margin:auto}.bar{display:flex;align-items:center;gap:.85rem}.logo{display:grid;place-items:center;background:#c9f7dc;color:#0b3b33;border-radius:.75rem;width:2.65rem;height:2.65rem;flex:none;font-weight:800}.brand{font-weight:700}.sub{font-size:.84rem;color:#d0e8dd}.demo{margin-left:auto;font-size:.85rem;border:1px solid #7ca99a;padding:.28rem .6rem;border-radius:.5rem}
+main{padding:2.25rem 1.25rem 4rem}h1,h2,h3,p{margin:0}h1{font-size:clamp(2rem,5vw,3.2rem);letter-spacing:-.055em;line-height:1.1}h2{font-size:1.3rem}h3{font-size:1.05rem}.intro{margin-top:.7rem;max-width:47rem;color:var(--muted)}.catalog-list{list-style:none;padding:0;margin:1rem 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:.7rem}.catalog-list button{height:100%;width:100%;text-align:left;overflow-wrap:anywhere}.catalog-search{margin:.8rem 0;max-width:32rem}.catalog-search input{margin-top:.35rem}nav{display:flex;flex-wrap:wrap;gap:.55rem;margin:1.55rem 0 1rem}
+button{border:1px solid var(--line);color:var(--green);background:white;border-radius:.55rem;padding:.6rem .85rem;font-weight:650}button[aria-pressed=true],button.primary{color:white;background:var(--green);border-color:var(--green)}button:hover{box-shadow:0 0 0 2px #0c655823}
+.card,.order{background:white;border:1px solid var(--line);border-radius:.85rem;padding:1.2rem}.layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:1rem}.side{align-self:start;background:#e0efe8}.side p{color:var(--muted);margin-top:.6rem}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin:1rem 0}.wide{grid-column:1/-1}label{display:block;font-size:.9rem;font-weight:650}input,select,textarea{margin-top:.3rem;width:100%;padding:.6rem .7rem;border-radius:.45rem;border:1px solid #aebfb8;color:inherit;background:white}textarea{min-height:5rem;resize:vertical}select{appearance:none;background:linear-gradient(45deg,transparent 50%,var(--green) 50%) calc(100% - 17px) 50%/6px 6px no-repeat,linear-gradient(135deg,var(--green) 50%,transparent 50%) calc(100% - 11px) 50%/6px 6px no-repeat white;padding-right:2rem}.check{display:flex;align-items:center;gap:.45rem}.check input{width:auto;margin:0}.muted{color:var(--muted)}#notice:not(:empty){padding:.65rem .9rem;margin-bottom:.9rem;background:#d5f0e2;color:#174334;border-radius:.5rem}.actions,.order-head{display:flex;gap:.65rem;flex-wrap:wrap;align-items:center}.order-head{justify-content:space-between}.orders{display:grid;gap:.8rem;margin-top:.85rem}.badge{background:#e4eee9;border-radius:10rem;padding:.22rem .6rem;font-size:.88rem;font-weight:650}.badge.urgent{background:#ffe7c5;color:#673b09}.order p{margin-top:.4rem;overflow-wrap:anywhere}details{margin-top:.75rem}summary{cursor:pointer;color:var(--green);font-weight:650}ol{padding-left:1.35rem}.foot{margin-top:1rem;color:var(--muted);font-size:.86rem}[hidden]{display:none!important}
+@media (max-width:700px){.layout,.grid{grid-template-columns:1fr}.wide{grid-column:auto}main{padding-top:1.45rem}.card{padding:1rem}.sub{font-size:.77rem}}
+</style>
+</head>
+<body>
+<header><div class="bar"><span class="logo" aria-hidden="true">G</span><div><div class="brand">Gráfica do Socorrão 1</div><div class="sub">Hospital Municipal Djalma Marques</div></div><span class="demo">Gráfica interna</span></div></header>
+<main>
+<h1>Pedidos de impressos</h1>
+<p class="intro">Abra uma solicitação, acompanhe a produção e consulte a previsão informada pela gráfica.</p>
+<nav aria-label="Navegação"><button type="button" data-view="new" aria-pressed="true">Novo pedido</button><button type="button" data-view="track" aria-pressed="false">Acompanhar pedido</button><button type="button" data-view="catalog" aria-pressed="false">Catálogo</button><button type="button" data-view="queue" aria-pressed="false">Fila da gráfica</button></nav>
+<div id="notice" role="status"></div>
+<section id="new" class="layout">
+<div class="card"><h2>Nova solicitação</h2>
+<form id="request"><div class="grid">
+<label>Setor<select name="sector" id="sector" required><option value="">Selecione o setor</option></select></label>
+<label>Quem está solicitando<input name="requester" required maxlength="100" placeholder="Nome do solicitante"></label>
+<label class="wide">Nome do impresso<input name="material" id="material" list="materials" required maxlength="160" placeholder="Busque no catálogo ou digite outro impresso"><datalist id="materials"></datalist></label>
+<label>Quantidade<input name="quantity" type="number" required min="1" step="1" max="1000000" placeholder="Ex. 500"></label>
+<label>Data em que precisa<input name="needed" type="date" required></label>
+<label class="wide">Especificações<textarea name="specs" maxlength="500" placeholder="Formato, frente e verso, acabamento ou outras orientações"></textarea></label>
+<label class="check wide"><input name="urgent" id="urgent" type="checkbox"> Solicitação urgente</label>
+<label class="wide" id="reasonLabel" hidden>Justificativa da urgência<textarea name="reason" id="reason" maxlength="400"></textarea></label>
+</div><button class="primary" type="submit">Registrar pedido</button></form></div>
+<aside class="card side"><h2>Como funciona</h2><p>O pedido entra direto na fila. A equipe da gráfica analisa as informações e indica a previsão de atendimento.</p><p>Guarde o protocolo para acompanhar o andamento e saber quando retirar o material.</p><p>Consulte o catálogo para escolher um impresso já utilizado. Se precisar de outro material, escreva seu nome no pedido.</p></aside>
+</section>
+<section id="track" class="card" hidden><h2>Consultar protocolo</h2><form id="lookup" class="grid"><label>Protocolo<input id="protocol" required placeholder="Cole o código do pedido"></label><div class="actions"><button class="primary" type="submit">Consultar</button></div></form><div id="result" class="orders"></div></section>
+<section id="catalog" class="card" hidden>
+<h2>Catálogo de impressos</h2>
+<p class="muted">Nomes levantados na planilha da gráfica. Selecione um impresso para preencher o pedido.</p>
+<label class="catalog-search">Buscar impresso<input id="catalog-search" type="search" placeholder="Ex. diagnóstico, MEWS, receituário"></label>
+<p class="muted" id="catalog-count" aria-live="polite"></p>
+<ul id="catalog-list" class="catalog-list"></ul>
+</section>
+<section id="queue" class="card" hidden><h2>Fila de produção</h2><form id="staff-access" class="grid"><label>Senha da equipe<input id="staff-password" type="password" required maxlength="200" autocomplete="current-password"></label><div class="actions"><button class="primary" type="submit">Abrir fila</button></div></form><div id="staff-workspace" hidden><div class="actions"><button type="button" id="refresh">Atualizar fila</button><button type="button" id="logout">Encerrar acesso</button></div><div class="grid"><label>Buscar por setor, impresso ou protocolo<input id="search"></label><label>Etapa<select id="filter"><option value="">Todas as etapas</option></select></label></div><p class="muted" id="count" aria-live="polite"></p><div id="orders" class="orders"></div></div></section>
+<p class="foot">Guarde seu protocolo para consultar o pedido. Use este formulário para material gráfico.</p>
+</main>
+<script>
+const catalog = {
+  "materials": [
+    "AIH",
+    "ALTA HOSPITALAR",
+    "ANALISE E REVISAO DE PRONTUARIO",
+    "ANOTAÇÃO DE ENFERMAGEM",
+    "ANTIBIOTICO",
+    "ANTIMICROBIANO",
+    "ANTIRABICO",
+    "ANTIRABICO HUMANO",
+    "ANTIRRABICO",
+    "APAC",
+    "ASSISTENCIA DE ENFERMAGEM AO ATO TRANSFUSIONAL",
+    "ASSISTENCIA DO ATO TRANSFUSIONAL",
+    "ATA DE REUNIAO",
+    "ATESTADO",
+    "ATESTADO MEDICO",
+    "ATO TRANSFUSIONAL",
+    "AUTORIZAÇÃO DE AMPUTAÇÃO",
+    "AUTORIZAÇÃO DE INCINERAÇÃO",
+    "AVALIAÇÃO DE SERVIÇO SOCIAL",
+    "AVALIAÇÃO NUTRICIONAL",
+    "AVALIAÇÃO PSICOLOGICA",
+    "AVISO DE ALTA",
+    "AVISO DE CIRURGIA",
+    "AVISO DE ÓBITO",
+    "BALANÇO DE ENFERMAGEM",
+    "BALANÇO DIÁRIO",
+    "BOLSA DESCARTADA",
+    "BUNDLE (PAV)",
+    "BUNDLE CVC",
+    "BUNDLE DE CVC",
+    "BUNDLE DE PAV",
+    "BUNDLE DE SVD",
+    "BUNDLE SVD",
+    "CAPA DO MAPA DE PASSAGEM DE PLANTAO",
+    "CAPAS DOS MAPAS MENSAL - MÊS DE OUTUBRO",
+    "CHECK DE PRONTUARIO",
+    "CHECKLIS TRANSIÇÃO DE LEITO",
+    "CHECKLIST CVC",
+    "CHECKLIST CVC - INSERÇÃO",
+    "CHECKLIST DA SATELITE DO CENTRO CIRURGICO",
+    "CHECKLIST DE CVC",
+    "CHECKLIST DE ENDOSCOPIA",
+    "CHECKLIST DE EXAME",
+    "CHECKLIST DE LEITO",
+    "CHECKLIST DE LEITO INTENSIVO",
+    "CHECKLIST DE MANUTENÇÃO CVC",
+    "CHECKLIST DE PRONTUARIO",
+    "CHECKLIST DE PRONTUARIOS",
+    "CHECKLIST DE SALA",
+    "CHECKLIST DE SEGURANÇA(ANOTAÇÕES DOS PROFISSIONAIS)",
+    "CHECKLIST DE SOLICITAÇÃO DE LEITO INTENSIVO",
+    "CHECKLIST DE SOLICITAÇÃO DE LEITOS",
+    "CHECKLIST DE SOLICITAÇÃO DE LEITOS INTENSIVO",
+    "CHECKLIST DE SONDA",
+    "CHECKLIST DIARIO",
+    "CHECKLIST EXAMES",
+    "CHECKLIST INTERNAÇÃO",
+    "CHECKLIST RESSONANCIA MAGNETICA",
+    "CHECKLIST SOLICITAÇÃO DE LEITO",
+    "CHECKLIST SOLICITAÇÃO DE LEITOS",
+    "CHECKLIST SVD",
+    "CHECKLIST TRANSIÇÃO DE CUITADADOS",
+    "CIRURGIA SEGURA",
+    "COMUNICADO DE SUSPENSAO CIRURGICO",
+    "CONTA HOSPITALAR",
+    "CONTROLE DE ACOMODAÇÃO",
+    "CONTROLE DE ACOMPANHANTES",
+    "CONTROLE DE ALIMENTAÇÃO DA UCC",
+    "CONTROLE DE ASSISTENCIA VENTILATORIA",
+    "CONTROLE DE CIRURGIAS",
+    "CONTROLE DE CONSUMO DE MATERIAIS",
+    "CONTROLE DE ESTERILIZAÇÃO E CICLO",
+    "CONTROLE DE ESTERILIZAÇÃO POR CICLO",
+    "CONTROLE DE ESTERILIZAÇÃO POR CICLO 2",
+    "CONTROLE DE MATERIAS ENTREGUE AOS SETORES DO HMDM",
+    "CONTROLE DE REFEIÇÃO DOS FUNCIONARIOS DO SOCORRAO E UCC",
+    "CONTROLE DIARIO DE ENTRADA E SAIDA DE MEDICAMENTOS",
+    "CONTROLE DIARIO DE TRANSPORTES",
+    "CONTROLE DIARIO DE VEICULOS",
+    "CONTROLE DIARIO VEICULOS",
+    "CONTROLE DOS INDICADORES DE ESTERILIZACAO",
+    "CONTROLE DOS MATERIAS ENTREGUES AOS SETORES DO HMDM",
+    "DEVOLUÇÃO DE MEDICAMENTOS",
+    "DIAGNOSTICO - TERAPIA INTENSIVA",
+    "DIAGNÓSTICO DE ENFERMAGEM",
+    "DIAGNOSTICO DE ENFERMAGEM - TERAPIA INTENSIVA",
+    "DIAGNOSTICO DE ENFERMAGEM (ENFERMARIAS)",
+    "DIAGNOSTICO DE ENFERMAGEM ENFERMARIAS",
+    "DIAGNOSTICO DE ENFERMAGEM TERAPIA INTENSIVA",
+    "DIAGNOSTICO DE ENFERMAGEM TERAPIA INTENSVA",
+    "DIAGNOSTICO DE ENFERMAGEM TERAPIAS",
+    "DIAGNOSTICO E PRESCRIÇÃO",
+    "DIAGNOSTICO E PRESCRIÇÃO DE ENFERMAGEM",
+    "DIAGNOSTICO E PRESCRIÇÃO DE ENFERMAGEM ENFERMARIAS",
+    "DIAGNOSTICO E PRESCRIÇÃO DE ENFERMAGEM TERAPIA INTENSIVA",
+    "DIAGNOSTICO E PRESCRIÇÃO DE ENFERMAGEM TERAPIAS",
+    "DIAGNOSTICO E PRESCRIÇÃO ENFERMARIAS",
+    "DIAGNOSTICO E PRESCRIÇÃO TERAPIA INTENSIVA",
+    "DIAGNOSTICO TERAPIA INTENSIVA PRESCRIÇÃO E BALANÇO",
+    "ESCALAS DE PLANTAO DOS SERVIDORES",
+    "ESCRITURAÇÃO - FARMACIA /CENTRO CIRURGICO",
+    "ESTOMATERAPIA - INSTRUMENTO DE AVALIAÇÃO E ACOMPANHAMENTO",
+    "ESTOMATERAPIA INSTRUMENTO DE AVALIAÇÃO E ACOMPANHAMENTO",
+    "EVOLUÇÃO DE ENFERMAGEM",
+    "EVOLUÇÃO DE ENFERMAGEM (ENFERMARIAS)",
+    "EVOLUÇÃO DE ENFERMAGEM E MEWS",
+    "EVOLUÇÃO DE ESTOMATERAPIA",
+    "EVOLUÇÃO DE ESTOMOTERAPIA",
+    "EVOLUÇÃO DE FERIDAS",
+    "EVOLUÇÃO DE FISIOTERAPIA",
+    "EVOLUÇÃO DIARIA",
+    "EVOLUÇÃO ESTOMATERAPIA",
+    "EVOLUÇÃO FONO",
+    "EVOLUÇÃO MEDICA",
+    "EVOLUÇÃO MULTIPROFISSIONAL",
+    "EVOLUÇÃO NUTRICIONAL",
+    "EXAMES LABORATORIAIS",
+    "EXAMES MICROBIOLOGICO",
+    "EXAMES MICROBIOLOGICOS",
+    "FEEDBACK CONSTRUTIVO",
+    "FEEDBACK INDIVIDUAL",
+    "FICHA ASSISTENCIAL DE SDM",
+    "FICHA ASSISTENCIAL DO PACIENTE EM OBSERVAÇÃO",
+    "FICHA ASSISTENCIAL DO PACIENTE EM OBSERVAÇÃO SDM CLÍNICA E CIRÚRGICA",
+    "FICHA ASSISTENCIAL DO PACIENTE EM OBSERVASÃO - SDM",
+    "FICHA ASSISTENCIAL DO SDM",
+    "FICHA ASSISTENCIAL SDM",
+    "FICHA ASSISTENCIALSDME CLINICA CIRURGICA",
+    "FICHA ASSITENCIAL DO PACIENTE EM OBSERVAÇÃO SDM",
+    "FICHA DA OUVIDORIA",
+    "FICHA DA PSICOLOGIA",
+    "FICHA DA TRANSFUSIONAL",
+    "FICHA DE ACIDENTE DE TRABALHO",
+    "FICHA DE AGUA",
+    "FICHA DE ASSISTENCIAL DO PACIENTE EM OBSERVAÇÃO SDM",
+    "FICHA DE ASSISTENCIAL SDM",
+    "FICHA DE AVALIAÇAO",
+    "FICHA DE AVALIAÇÃO E EVOLUÇÃO DE FERIDAS",
+    "FICHA DE AVALIAÇÃO NTRICIONAL - CLINICAS",
+    "FICHA DE AVALIAÇÃO NUTRICIONAL",
+    "FICHA DE AVALIAÇÃO NUTRICIONAL - CLINICAS",
+    "FICHA DE AVALIAÇÃO NUTRICIONAL - SETORES INTENSOS",
+    "FICHA DE AVALIAÇÃO PSICOLOGICA",
+    "FICHA DE CONTA HOSPITAKAR",
+    "FICHA DE COVID",
+    "FICHA DE CVC",
+    "FICHA DE DEVOLUÇÃO DE MEDICAMENTOS A FARMACIA",
+    "FICHA DE EVOLUÇÃO FISIO",
+    "FICHA DE GERENCIAMENTO DE HEMOCOMPONENTES",
+    "FICHA DE HEPATITE",
+    "FICHA DE LEPTOSPIROSE",
+    "FICHA DE LESAO E PRESSAO",
+    "FICHA DE MOVIMENTAÇÃO DE PACIENTES",
+    "FICHA DE NOTIFICAÇAÕ DE DENGUE",
+    "FICHA DE NOTIFICAÇÃO DE SINISTRO DE TRANSITO",
+    "FICHA DE OBERVAÇÃO SDM",
+    "FICHA DE PACIENTE SDM",
+    "FICHA DE PACIENTES TRANQUEOSTOMIZADOS",
+    "FICHA DE PARECER",
+    "FICHA DE PRONTUARIO",
+    "FICHA DE PRONTUARIO DO PACIENTE",
+    "FICHA DE PROTESE E CADEIRA DE RODAS",
+    "FICHA DE PSICOLOGIA",
+    "FICHA DE RELATORIO DE IMAGEM",
+    "FICHA DE SDM",
+    "FICHA DE SERVIÇO SOCIAL",
+    "FICHA DE SIFILIS",
+    "FICHA DE SVD",
+    "FICHA DE TETANO",
+    "FICHA DE TQT E SNE",
+    "FICHA DO PACIENTE DIALITICO",
+    "FICHA DO PACIENTE PSICOLOGIA",
+    "FICHA DO PACIENTE SDM",
+    "FICHA DO SDM",
+    "FICHA DO SDM E SAEP",
+    "FICHA DO SERVIÇO SOCIAL",
+    "FICHA NUTRICIONAL - CLINICAS",
+    "FICHA PSICOLOGIA",
+    "FICHA SDM",
+    "FICHA SOCIAL",
+    "FOLHA DE AGUA",
+    "FOLHA DE ALMOXARIFADO",
+    "FOLHA DE ANESTESIA",
+    "FOLHA DE CIRURGIA",
+    "FOLHA DE ENDOSCOPIA DIGESTIVA",
+    "FOLHA DE EVOLUÇÃO",
+    "FOLHA DE OPME",
+    "FOLHA DE PEDIDO DO ALMOXARIFADO",
+    "FOLHA DE PEDIDOS ESPECIFICOS",
+    "FOLHA DE PRESCRIÇÃO MEDICA",
+    "FOLHAS DO MAPA DE PASSAGEM DE PLANTAO",
+    "FOLHAS DOS MAPAS MENSAIS - MÊS DE OUTUBRO",
+    "FORMULARIO DE LIBERAÇÃO DE LEITOS DE UTI",
+    "FREQUENCIA DE FUNCIONARIO - COODENAÇÃO VERTICAL",
+    "FREQUENCIA ENTRADA",
+    "FROMULARIO DE LIBERAÇÃO DE LEITOS PARA A UTI",
+    "GASTO DE SALA",
+    "HEMOCOMPONENTE",
+    "HEMOCOMPONENTE E TROCA DE PLANTÃO",
+    "HEMOCOMPONENTES",
+    "HISTÓRICO DE ENFERMAGEM",
+    "IMPRESSO EVOLUÇÃO DE FERIDA",
+    "KIT DE REGULAÇÃO",
+    "LAUDO MEDICO",
+    "LISTA DE FREQUENCIA",
+    "LIVRO BLOCO CIRURGICO",
+    "LIVRO DE CONTROLE DE ACOMPANHANTES",
+    "LIVRO DE RELATORIO",
+    "LIVRO DO BLOCO CIRURGICO",
+    "LIVRO ENCADERNAÇÃO",
+    "LIVRO MAPA MENSAL",
+    "LIVRO SALA 03",
+    "LIVRO TRANSPORTE",
+    "LIVROS DA CLASSIFICAÇÃO",
+    "LIVROS MAPA MENSAL",
+    "LIVROS OSTOMOTERAPIA",
+    "MAPA CENTRO CIRURGICO",
+    "MAPA CIRURGICA",
+    "MAPA CIRURGICA JULHO",
+    "MAPA DA CLINICA CIRURGICA",
+    "MAPA DA FISIOTERAPIA",
+    "MAPA DA SALA 01",
+    "MAPA DA SALA 01 MENSAL JULHO",
+    "MAPA DA SALA 03",
+    "MAPA DA TRANSIÇÃO",
+    "MAPA DA UCC",
+    "MAPA DA UCI",
+    "MAPA DA UTI 1",
+    "MAPA DA UTI 2",
+    "MAPA DE FISIOTERAPIA",
+    "MAPA DE PASSAGEM DE PLANTAO",
+    "MAPA DE PASSAGEM DE PLANTÃO DO TRANSPORTE",
+    "MAPA DE PLANTAO",
+    "MAPA DIARIO DE PSICOTROPICOS CC",
+    "MAPA DO FATURAMENTO",
+    "MAPA FISIO",
+    "MAPA MENSAL INTERNAÇÃO",
+    "MAPA MENSAL JULHO",
+    "MAPA MENSAL JULHO INTERNAÇÃO",
+    "MAPA MENSAL JULHO UCC",
+    "MAPA MENSAL UCI",
+    "MAPA MENSAL VERMELHA",
+    "MAPA NEURO JULHO",
+    "MAPA NOVO SALA 3",
+    "MAPA SALA 03 JULHO",
+    "MAPA SANTA CASA JULHO",
+    "MAPA SDM JULHO",
+    "MAPA UTI2",
+    "MAPAS SANTA CASA",
+    "MEMORANDO SOBRE DOAÇÃO DE SANGUE",
+    "MODELO DE ANAMNESE PARA REGULAÇÃO",
+    "NEUROCHECK",
+    "OPME",
+    "PASSAGEM DE PLANTAO",
+    "PEDIDO ALMOXARIFADO",
+    "PEDIDO CME",
+    "PEDIDO DA CME",
+    "PEDIDO DE AGUA",
+    "PEDIDO DE ALMOXARIFADO",
+    "PEDIDO DE MATERIAL - ALMOXARIDADO",
+    "PEDIDO DE MATERIAL AO ALMOXARIFADO",
+    "PEDIDO DE MATERIAL CME",
+    "PEDIDO DO ALMOXARIFADO",
+    "PEDIDOS DE CÂNULA TRAQUEO E SONDA NASOENTERAL",
+    "PEDIDOS DE SORO À FARMACIA",
+    "PEDIDOS DE TQT CANULA DE TRAQUEOSTOMIA",
+    "PLANILHA DIARIO DE MATERIAIS",
+    "PLANO TERAPEUTICO",
+    "PRESCRIÇÃO DE ENFERMAGEM - ENFERMARIA",
+    "PRESCRIÇÃO E BALANÇO",
+    "PRESCRIÇÃO EM BRANCO",
+    "PRESCRIÇÃO MÉDICA",
+    "PRESCRIÇÃO MEDICA EM BRANCO",
+    "PROCEDIMENTO CIRURGICO AMPUTAÇÃO",
+    "PROCESSO DE ENFERMAGEM",
+    "PROCESSO DE ENFERMAGEM - ENFERMARIAS",
+    "PROCESSO DE ENFERMAGEM TERAPIA INTENSIVA",
+    "PROCESSO DE ENFERMAGEM-ENFERMARIAS",
+    "PROCESSO MEWS",
+    "PROCESSOS DE ENFERMAGEM",
+    "PROCESSOS DE ENFERMAGEM ENFERMARIAS",
+    "PRODUÇÃO DE LIVROS DA UTI1 E 2",
+    "PRONTUARIO DO PACIENTE",
+    "PROTOCOLO DE AVC",
+    "PROTOCOLO DE ENTREGA",
+    "PROTOCOLO DE ENTREGA DE MATERIAIS - ACOMPANHANTES",
+    "PROTOCOLO DE ENTREGA DE PROTUARIOS",
+    "PROTOCOLO MEWS",
+    "QUESTIONARIO DE PRESEDENTES ALERGICO",
+    "QUESTIONARIO PARA RESSONANCIA",
+    "RECEITUÁRIO",
+    "RECEITUÁRIO MÉDICO",
+    "REGISTRO DE ADMISSÃO DO PACIENTE NO PREPARIO DO CENTRO CIRURGICO",
+    "REGISTRO DE ADMISSÃO DO PREPARO CIRURGICO",
+    "REGISTRO DE ENFERMAGEM",
+    "REGISTRO DE ENFERMAGEM - VERMELHA",
+    "REGISTRO DE ENFERMAGEM VERMELHA",
+    "REGISTRO DOS MATERIAIS DA RECEPÇÃO E LAVAGEM",
+    "REGISTRO DOS MATERIAIS ENTREGUES NA RECEPÇÃO - SUJOS",
+    "REGISTROS DE ENFERMAGEM SALA VERMELHA",
+    "REGISTROS DOS MATERIAIS RECEBIDO NA ARE DE RECEPÇÃO DE MATERIAIS SUJOAS",
+    "RELAÇÃO DE MATERIAIS ESTERELIZADOS",
+    "RELAÇAO DE MEDICAMENTOS",
+    "RELAÇÃO DE MEDICAMENTOS NAO ATENDIDOS PELA FARMACIA",
+    "RELATO CIRURGICO",
+    "RELATORIO CIRURGICO",
+    "RELATORIO DA SUPERVISAO HOSPITALAR",
+    "RELATORIO DE ENFERMAGEM",
+    "RELATORIO DE ENFERMAGEM - CME",
+    "RELATORIO DE SOLICITAÇÃO DE TRANSFERENCIA",
+    "RELATORIO DE SUPERVISÃO",
+    "RELATORIO DE SUPERVISAO SETORIAL",
+    "RELATORIO DE TRANSFERENCIA",
+    "RELATORIO DO IML",
+    "RELATORIO DO PLANTAO EDOT",
+    "RELATORIO DO TECNICO DE ENFERMAGEM - CME",
+    "REQUISIÇÃO DE AGUA",
+    "REQUISIÇÃO DE EXAME",
+    "REQUISIÇÃO DE EXAME LABORATORIO",
+    "REQUISIÇÃO DE EXAMES",
+    "REQUISIÇÃO DE MATERIAIS",
+    "REQUISIÇÃO DE MATERIAL",
+    "REQUISIÇÃO DE PARECER",
+    "RESUMO DE PRONTUARIO",
+    "RESUMO DE PRONTUARIOS",
+    "REVISÃO DE PRONTUARIO",
+    "ROUND DIARIO",
+    "ROUPA PRIVATIVA CC",
+    "SAEP",
+    "SOLICITAÇÃO DE DE MEDICAMENTOS DE USO DO ANESTESISTA CENTRO CIRURGICO",
+    "SOLICITAÇÃO DE EXAMES",
+    "SOLICITAÇÃO DE HEMOCOMPONENTES",
+    "SOLICITAÇÃO DE LEITO",
+    "SOLICITAÇAO DE MASCARA N95",
+    "SOLICITAÇÃO DE MEDICAMENTOS DE USO ANESTESISTA CENTRO CIRÚRGICO",
+    "SOLICITAÇÃO DE MEDICAMENTOS DE USO DE ANESTESIA CENTRO CIRURGICO",
+    "SOLICITACAO DE MEDICAMENTOS DE USO DE ANESTESISTA - CENTRO CIRURGICO",
+    "SOLICITAÇÃO DE MEDICAMENTOS DE USO DO ANESTESISTA",
+    "SOLICITAÇÃO DE MEDICAMENTOS DOS ANESTESISTAS",
+    "SOLICITAÇÃO DE OPME",
+    "SOLICITAÇÃO DE PEDIDO DE MATERIAL DO CURATIVO AO ALMOXARIFADO",
+    "SOLICITAÇÃO DE TQT E SNE",
+    "SONDA NASOENTERAL",
+    "SONDA VESICAL",
+    "SUMÁRIO DE ALTA",
+    "SUMARIO DE CUIDADO",
+    "SUMARIO DE CUIDADOS",
+    "SUMARIO DE TRANSIÇAO",
+    "SUMARIO DE TRANSIÇÃO DE ALTA",
+    "SUMÁRIO DE TRANSIÇÃO DE CUIDADOS",
+    "SVD",
+    "TERMO DE AMPUTAÇAÕ",
+    "TERMO DE CIRURGIA",
+    "TERMO DE CONSENTIMENTO",
+    "TERMO DE CONSENTIMENTO PARA CIRURGIA",
+    "TERMO DE CONSENTIMENTO PROCEDIMENTO CIRURGICO",
+    "TERMO DE MORTE ENCEFALICA",
+    "TERMO DE PROCEDIMENTO CIRURGICO",
+    "TRANSIÇÃO DE CUIDADO",
+    "TRANSIÇÃO DE CUIDADOS",
+    "TRIAGEM FARMACEUTICA",
+    "TROCA DE PLANTÃO"
+  ],
+  "sectors": [
+    "ACOLHIMENTO",
+    "AGÊNCIA TRANSFUSIONAL",
+    "ALMOXARIFADO",
+    "ARQUIVO",
+    "AUDITÓRIO",
+    "CARDIOLOGIA",
+    "CCIH",
+    "CENTRO CIRURGICO",
+    "CIHDOTT",
+    "CLASSIFICAÇÃO DE RISCO",
+    "CLINICA CIRÚRGICA",
+    "CME",
+    "COOFIC",
+    "COORDENAÇÃO PS",
+    "CURATIVO",
+    "DIREÇÃO ADMINISTRATIVA DAF",
+    "DIREÇÃO DE ENFERMAGEM",
+    "DIREÇÃO GERAL",
+    "DIREÇÃO TÉCNICA",
+    "DSG",
+    "ENDOSCOPIA",
+    "ENTERAL",
+    "FARMACIA",
+    "FATURAMENTO",
+    "HEMODIÁLISE",
+    "INTERNAÇÃO",
+    "JURÍDICO",
+    "LABORATÓRIO",
+    "LICITAÇÃO E COMPRAS",
+    "MANUTENÇÃO DE EQUIPAMENTOS",
+    "MANUTENÇÃO PREDIAL",
+    "NEP",
+    "NEUROCIRURGIA",
+    "NIR",
+    "NQS",
+    "NUTRIÇÃO",
+    "ORGANIZAÇÃO DE PRONTUÁRIOS",
+    "OUVIDORIA",
+    "PATRIMÔNIO",
+    "PAULO RAMOS - RIV",
+    "PLANEJAMENTO",
+    "POSTO DE ENFERMAGEM",
+    "PRESCRIÇÃO CLINICA MÉDICA",
+    "PROTOCOLO",
+    "RAIO X",
+    "RECEPÇÃO",
+    "REDE SENTINELA",
+    "RESIDUOS",
+    "RETAGUARDA 1",
+    "RETAGUARDA 2",
+    "RH",
+    "SADT",
+    "SALA 01 - CLINICA MÉDICA",
+    "SALA 03 - PEQUENAS CIRURGIAS",
+    "SALA 04 - ESPECIALIDADES",
+    "SALA LARANJA",
+    "SALA MULTI",
+    "SALA PICS",
+    "SALA VERMELHA",
+    "SAME",
+    "SANTA CASA - FARMACIA",
+    "SANTA CASA - PRESCRIÇÃO",
+    "SANTA CASA VASCULAR - ADM",
+    "SDM",
+    "SERVIÇO SOCIAL",
+    "SESMT",
+    "SESMT - MEDICINA DO TRABALHO",
+    "SUPERVISÃO GERAL",
+    "TOMOGRAFIA",
+    "TRANSIÇÃO",
+    "TRANSPORTE",
+    "UCC - AGENCIA / LAB",
+    "UCC - CAF",
+    "UCC - CME",
+    "UCC - ENFERMARIA",
+    "UCC - ESTABILIZAÇÃO",
+    "UCC - FARMACIA SATELITE",
+    "UCC - NUTRIÇÃO",
+    "UCC - PRESCRIÇÃO",
+    "UCC - SERVIÇO SOCIAL",
+    "UCC - SUPERVISÃO",
+    "UCC- POSTO DE ENFERMAGEM",
+    "UCI",
+    "ULTRASSONOGRAFIA",
+    "UPR",
+    "UTI 1",
+    "UTI 2",
+    "VIGILANCIA EPIDEMIOLÓGICA"
+  ]
+};
+const $ = (id) => document.getElementById(id);
+const states = ['Recebido','Em análise','Aguardando ajuste','Em produção','Pronto para retirada','Entregue'];
+const transitions = {
+  'Recebido': ['Em análise'],
+  'Em análise': ['Aguardando ajuste','Em produção'],
+  'Aguardando ajuste': ['Em análise'],
+  'Em produção': ['Aguardando ajuste','Pronto para retirada'],
+  'Pronto para retirada': ['Entregue'],
+  'Entregue': []
+};
+let orders = [];
+let authorization = '';
+const date = (value) => value ? value.split('-').reverse().join('/') : 'A definir';
+const stamp = (value) => new Intl.DateTimeFormat('pt-BR', {dateStyle:'short',timeStyle:'short',timeZone:'America/Sao_Paulo'}).format(new Date(value));
+function element(tag, text, className) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+function notice(text) { $('notice').textContent = text; }
+
+async function api(path, {data, staff = false} = {}) {
+  const headers = {};
+  if (staff) headers.Authorization = authorization;
+  if (data) headers['Content-Type'] = 'application/json';
+  const response = await fetch(path, {
+    method: data ? 'POST' : 'GET', headers,
+    body: data ? JSON.stringify(data) : undefined, cache: 'no-store'
+  });
+  const result = await response.json();
+  if (!response.ok) {
+    const error = new Error(result.error || 'Não foi possível concluir a operação.');
+    error.status = response.status;
+    throw error;
+  }
+  return result;
+}
+function report(error) {
+  notice(error.status ? error.message : 'Não foi possível comunicar com o servidor. Tente novamente.');
+}
+function show(id) {
+  for (const button of document.querySelectorAll('[data-view]')) {
+    const active = button.dataset.view === id;
+    button.setAttribute('aria-pressed', String(active));
+    $(button.dataset.view).hidden = !active;
+  }
+  notice('');
+  if (id === 'queue' && authorization) refreshQueue().catch(report);
+  if (id === 'catalog') renderCatalog();
+}
+for (const button of document.querySelectorAll('[data-view]')) button.addEventListener('click', () => show(button.dataset.view));
+for (const sector of catalog.sectors) $('sector').append(element('option', sector));
+for (const material of catalog.materials) $('materials').append(element('option', material));
+for (const state of states) $('filter').append(element('option', state));
+function normalizeSearch(value) {
+  return value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('pt-BR').trim();
+}
+function renderCatalog() {
+  const words = normalizeSearch($('catalog-search').value).split(/\s+/);
+  const matching = catalog.materials.filter((material) => words.every((word) => normalizeSearch(material).includes(word)));
+  $('catalog-count').textContent = matching.length === 1 ? '1 impresso' : matching.length + ' impressos';
+  $('catalog-list').replaceChildren(...matching.map((material) => {
+    const row = element('li', '');
+    const choose = element('button', material);
+    choose.type = 'button';
+    choose.addEventListener('click', () => {
+      show('new');
+      $('material').value = material;
+      $('material').focus();
+    });
+    row.append(choose);
+    return row;
+  }));
+}
+$('catalog-search').addEventListener('input', renderCatalog);
+$('urgent').addEventListener('change', () => {
+  $('reasonLabel').hidden = !$('urgent').checked;
+  $('reason').required = $('urgent').checked;
+});
+$('request').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const data = Object.fromEntries(new FormData(event.currentTarget));
+  for (const key of ['sector','requester','material','specs','reason']) data[key] = data[key].trim();
+  if (!data.sector || !data.requester || !data.material || (data.urgent && !data.reason)) {
+    notice('Preencha setor, solicitante, impresso e, se houver urgência, a justificativa.');
+    return;
+  }
+  const form = event.currentTarget;
+  const submit = event.submitter || form.querySelector('button[type="submit"]');
+  if (submit.disabled) return;
+  submit.disabled = true;
+  try {
+    const order = await api('/api/orders', {data: {...data, quantity:Number(data.quantity), urgent:Boolean(data.urgent)}});
+    form.reset();
+    $('urgent').dispatchEvent(new Event('change'));
+    show('track');
+    $('protocol').value = order.id;
+    $('result').replaceChildren(orderCard(order, false));
+    notice('Pedido registrado. Seu protocolo é ' + order.id + '.');
+  } catch (error) {
+    report(error);
+  } finally {
+    submit.disabled = false;
+  }
+});
+function orderCard(order, staff) {
+  const card = element('article', '', 'order');
+  const heading = element('div', '', 'order-head');
+  heading.append(element('h3', order.id + ' · ' + order.material), element('span', order.state, 'badge'));
+  if (order.urgent) heading.append(element('span', 'Urgente', 'badge urgent'));
+  card.append(heading, element('p', order.sector + ' · ' + order.requester + ' · ' + order.quantity.toLocaleString('pt-BR') + ' un.'));
+  card.append(element('p', 'Data necessária: ' + date(order.needed) + ' · Previsão da gráfica: ' + date(order.estimate), 'muted'));
+  if (order.specs) card.append(element('p', 'Especificações: ' + order.specs));
+  if (order.reason) card.append(element('p', 'Motivo da urgência: ' + order.reason));
+  if (order.delivery) card.append(element('p', 'Entregue a ' + order.delivery.recipient + ' · ' + order.delivery.quantity + ' un.'));
+  const history = element('details', '');
+  const list = element('ol', '');
+  for (const event of order.history) list.append(element('li', event.state + ' · ' + stamp(event.time) + (event.note ? ' · ' + event.note : '')));
+  history.append(element('summary', 'Histórico do pedido'), list);
+  card.append(history);
+  if (staff && order.state !== 'Entregue') card.append(editor(order));
+  return card;
+}
+function field(label, control) {
+  const wrapper = element('label', label);
+  wrapper.append(control);
+  return wrapper;
+}
+function editor(order) {
+  const details = element('details', '');
+  details.append(element('summary','Atualizar pedido'));
+  const form = element('form', '', 'grid');
+  const state = element('select', '');
+  for (const option of [order.state, ...transitions[order.state]]) state.append(element('option', option));
+  const estimate = element('input', '');
+  estimate.type = 'date';
+  estimate.value = order.estimate;
+  const note = element('input', '');
+  note.maxLength = 400;
+  const recipient = element('input', '');
+  recipient.maxLength = 100;
+  const quantity = element('input', '');
+  quantity.type = 'number';
+  quantity.min = '1';
+  quantity.max = String(order.quantity);
+  quantity.value = String(order.quantity);
+  const recipientLabel = field('Recebido por', recipient);
+  const quantityLabel = field('Quantidade entregue', quantity);
+  const noteLabel = field('Observação para o setor', note);
+  noteLabel.className = 'wide';
+  form.append(field('Etapa', state),field('Previsão de atendimento',estimate),noteLabel,recipientLabel,quantityLabel);
+  const save = element('button', 'Salvar atualização', 'primary');
+  save.type='submit';
+  const actions = element('div', '', 'actions wide');
+  actions.append(save);
+  form.append(actions);
+  function toggleFields() {
+    const delivering = state.value === 'Entregue';
+    recipientLabel.hidden = quantityLabel.hidden = !delivering;
+    recipient.required = quantity.required = delivering;
+    note.required = state.value === 'Aguardando ajuste' && state.value !== order.state;
+  }
+  state.addEventListener('change', toggleFields);
+  toggleFields();
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if ((recipient.required && !recipient.value.trim()) || (note.required && !note.value.trim())) {
+      notice('Preencha os campos obrigatórios da atualização.');
+      return;
+    }
+    save.disabled = true;
+    try {
+      const changed = await api('/api/orders/' + order.id + '/status', {
+        staff:true,
+        data:{state:state.value, estimate:estimate.value, note:note.value.trim(),
+          recipient:recipient.value.trim(), deliveredQuantity:Number(quantity.value), version:order.version}
+      });
+      orders = orders.map((item) => item.id === changed.id ? changed : item);
+      queue();
+      notice(order.id + ' atualizado.');
+    } catch (error) {
+      if (error.status === 409) {
+        try { await refreshQueue(); } catch { /* Mantém a mensagem do conflito. */ }
+      }
+      report(error);
+    } finally {
+      save.disabled = false;
+    }
+  });
+  details.append(form);
+  return details;
+}
+async function lookup() {
+  const id = $('protocol').value.trim().toUpperCase();
+  $('result').replaceChildren();
+  if (!id) return;
+  const order = await api('/api/consult', {data:{id}});
+  if ($('protocol').value.trim().toUpperCase() === id) $('result').append(orderCard(order, false));
+}
+$('lookup').addEventListener('submit', (event) => {
+  event.preventDefault();
+  notice('');
+  lookup().catch(report);
+});
+function queue() {
+  const phrase = normalizeSearch($('search').value);
+  const step = $('filter').value;
+  const visible = orders.filter((order) => (!step || step === order.state) &&
+    [order.id,order.sector,order.material].some((value) => normalizeSearch(value).includes(phrase)));
+  visible.sort((a,b) => Number(b.urgent) - Number(a.urgent) || a.needed.localeCompare(b.needed) || a.serial - b.serial);
+  $('count').textContent = visible.length ? visible.length + (visible.length === 1 ? ' pedido exibido' : ' pedidos exibidos') : 'Nenhum pedido nesta fila.';
+  $('orders').replaceChildren(...visible.map((order) => orderCard(order, true)));
+}
+$('search').addEventListener('input', queue);
+$('filter').addEventListener('change', queue);
+async function refreshQueue() {
+  const credential = authorization;
+  const data = await api('/api/queue', {staff:true});
+  if (authorization !== credential) return;
+  orders = data;
+  queue();
+}
+$('staff-access').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const password = $('staff-password');
+  const button = event.submitter || event.currentTarget.querySelector('button');
+  if (button.disabled) return;
+  button.disabled = true;
+  const credential = new TextEncoder().encode('grafica:' + password.value);
+  authorization = 'Basic ' + btoa(String.fromCharCode(...credential));
+  try {
+    await refreshQueue();
+    $('staff-access').hidden = true;
+    $('staff-workspace').hidden = false;
+    notice('');
+  } catch (error) {
+    authorization = '';
+    report(error);
+  } finally {
+    password.value = '';
+    button.disabled = false;
+  }
+});
+$('refresh').addEventListener('click', () => refreshQueue().catch(report));
+$('logout').addEventListener('click', () => {
+  authorization = '';
+  orders = [];
+  queue();
+  $('staff-workspace').hidden = true;
+  $('staff-access').hidden = false;
+  notice('Acesso da equipe encerrado.');
+});
+</script>
+</body>
+</html>
