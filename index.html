@@ -81,9 +81,9 @@ button.primary{background:var(--green);border-color:var(--green);color:#fff;box-
 .order-title h3{font-size:1.12rem}
 .badge{display:inline-flex;align-items:center;gap:.35rem;padding:.3rem .7rem;font-size:.8rem;font-weight:700;border-radius:999px;background:var(--green-soft);color:var(--green-dark)}
 .badge::before{content:"";width:.45rem;height:.45rem;border-radius:50%;background:currentColor}
-.badge[data-state="Recebido"]{background:#e8f0ff;color:#2850a8}.badge[data-state="Em análise"]{background:#f0ebff;color:#5b3cc4}.badge[data-state="Aguardando ajuste"]{background:var(--amber-soft);color:#8a4b06}.badge[data-state="Em produção"]{background:#e0f2fe;color:#0369a1}.badge[data-state="Pronto para retirada"]{background:#dff6e6;color:#17733a}.badge[data-state="Entregue"]{background:#edf1f2;color:#4a5b60}
+.badge[data-state="Recebido"]{background:#e8f0ff;color:#2850a8}.badge[data-state="Em análise"]{background:#f0ebff;color:#5b3cc4}.badge[data-state="Aguardando ajuste"]{background:var(--amber-soft);color:#8a4b06}.badge[data-state="Em produção"]{background:#e0f2fe;color:#0369a1}.badge[data-state="Pronto para retirada"]{background:#dff6e6;color:#17733a}.badge[data-state="Enviado"]{background:#eef0f6;color:#475069}.badge[data-state="Entregue"]{background:#edf1f2;color:#4a5b60}
 .badge.urgent{background:#ffe9d6;color:#9a3c00}
-.order-progress ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,1fr);gap:.25rem}
+.order-progress ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.25rem}
 .order-progress li{margin:0;display:grid;gap:.4rem;font-size:.7rem;font-weight:600;color:#9aa1b5;text-align:center;line-height:1.2}
 .order-progress li::before{content:"";height:6px;border-radius:99px;background:#e6e8f0}
 .order-progress li.done{color:var(--green-dark)}.order-progress li.done::before{background:var(--green)}
@@ -169,7 +169,7 @@ body.login-mode #queue h2{font-size:1.4rem}
 :root[data-theme=dark] .order-receipt{background:#1b2045;border-color:#2f3570;color:#c7d2fe}
 :root[data-theme=dark] .order-progress li{color:#6b7194}:root[data-theme=dark] .order-progress li::before{background:#2a2f48}:root[data-theme=dark] .order-progress li.done{color:#a5b4fc}:root[data-theme=dark] .order-progress li.done::before{background:#6366f1}:root[data-theme=dark] .order-progress li.current::before{background:linear-gradient(90deg,#6366f1 55%,#a78bfa);box-shadow:0 0 0 3px #6366f140}:root[data-theme=dark] .order-progress.paused li.current::before{background:#f0a33a;box-shadow:0 0 0 3px #f0a33a40}:root[data-theme=dark] .order-progress li.current{color:var(--ink)}:root[data-theme=dark] .order-progress.paused li.current{color:#fcd34d}
 :root[data-theme=dark] .badge{background:#272c58;color:#c7d2fe}
-:root[data-theme=dark] .badge[data-state="Recebido"]{background:#172a4d;color:#93c5fd}:root[data-theme=dark] .badge[data-state="Em análise"]{background:#2b1f52;color:#c4b5fd}:root[data-theme=dark] .badge[data-state="Aguardando ajuste"]{background:#3a2a0f;color:#fcd34d}:root[data-theme=dark] .badge[data-state="Em produção"]{background:#0c2d44;color:#7dd3fc}:root[data-theme=dark] .badge[data-state="Pronto para retirada"]{background:#0f3324;color:#86efac}:root[data-theme=dark] .badge[data-state="Entregue"]{background:#252a3d;color:#b4bad0}:root[data-theme=dark] .badge.urgent{background:#43230d;color:#fdba74}
+:root[data-theme=dark] .badge[data-state="Recebido"]{background:#172a4d;color:#93c5fd}:root[data-theme=dark] .badge[data-state="Em análise"]{background:#2b1f52;color:#c4b5fd}:root[data-theme=dark] .badge[data-state="Aguardando ajuste"]{background:#3a2a0f;color:#fcd34d}:root[data-theme=dark] .badge[data-state="Em produção"]{background:#0c2d44;color:#7dd3fc}:root[data-theme=dark] .badge[data-state="Pronto para retirada"]{background:#0f3324;color:#86efac}:root[data-theme=dark] .badge[data-state="Enviado"]{background:#262b3f;color:#c3c9de}:root[data-theme=dark] .badge[data-state="Entregue"]{background:#252a3d;color:#b4bad0}:root[data-theme=dark] .badge.urgent{background:#43230d;color:#fdba74}
 :root[data-theme=dark] .check{background:var(--amber-soft);border-color:#6b4a1c;color:#fcd9a5}
 :root[data-theme=dark] #notice:not(:empty){background:#e0e7ff;color:#1e1b4b;background-image:radial-gradient(circle at 1.25rem 50%,#6366f1 .38rem,transparent .42rem)}
 :root[data-theme=dark] .report-bar-track{background:#262b45}:root[data-theme=dark] .report-table th{background:var(--soft);color:var(--muted)}:root[data-theme=dark] .report-table td{border-color:var(--line)}
@@ -871,12 +871,13 @@ function orderCard(order, staff) {
   }
   title.append(protocol, element('h3', (order.items?.length || 1) + ((order.items?.length || 1) === 1 ? ' impresso solicitado' : ' impressos solicitados')));
   const badges = element('div', '', 'order-badges');
-  const stateBadge = element('span', order.state, 'badge');
-  stateBadge.dataset.state = order.state;
+  const shownState = displayState(order);
+  const stateBadge = element('span', shownState, 'badge');
+  stateBadge.dataset.state = shownState;
   badges.append(stateBadge);
   if (order.urgent) badges.append(element('span', 'Urgente', 'badge urgent'));
   heading.append(title, badges);
-  card.append(heading, progress(order.state));
+  card.append(heading, progress(shownState));
   const facts = element('div', '', 'order-facts');
   facts.append(
     orderField('Setor solicitante', order.sector),
@@ -906,7 +907,7 @@ function orderCard(order, staff) {
   card.append(receipt);
   const history = element('details', '');
   const list = element('ol', '');
-  for (const event of order.history) list.append(element('li', event.state + ' · ' + stamp(event.time) + (event.actor ? ' · ' + event.actor.name : '') + (event.note ? ' · ' + event.note : '')));
+  order.history.forEach((event, index) => list.append(element('li', (index === 0 && event.state === 'Recebido' && !event.actor ? 'Enviado' : event.state) + ' · ' + stamp(event.time) + (event.actor ? ' · ' + event.actor.name : '') + (event.note ? ' · ' + event.note : ''))));
   history.append(element('summary', 'Histórico do pedido'), list);
   card.append(history);
   if (staff && !order.receivedBy && order.state !== 'Entregue') {
@@ -925,9 +926,13 @@ function orderCard(order, staff) {
   if (staff && order.receivedBy && order.state !== 'Entregue') card.append(editor(order));
   return card;
 }
+// "Recebido" só aparece depois que a equipe confirma o recebimento; antes disso o pedido está "Enviado".
+function displayState(order) {
+  return order.state === 'Recebido' && !order.receivedBy ? 'Enviado' : order.state;
+}
 function progress(current) {
-  const steps = ['Recebido','Em análise','Em produção','Pronto para retirada','Entregue'];
-  const position = current === 'Aguardando ajuste' ? 1 : steps.indexOf(current);
+  const steps = ['Enviado','Recebido','Em análise','Em produção','Pronto para retirada','Entregue'];
+  const position = current === 'Aguardando ajuste' ? 2 : steps.indexOf(current);
   const box = element('div', '', 'order-progress');
   box.setAttribute('role', 'img');
   box.setAttribute('aria-label', 'Etapa atual: ' + current);
@@ -1157,7 +1162,7 @@ function renderReport() {
   reportBars('report-months',monthNames.map((name,index)=>[name,selected.filter(item=>Number(item.parts.month)===index+1).reduce((sum,item)=>sum+item.quantity,0)]));
   $('report-request-rows').replaceChildren(...requests.sort((a,b)=>b.time-a.time).slice(0,100).map(item=>{
     const row=element('tr','');
-    for(const value of [stamp(item.time),item.id,item.sector,item.requester,item.material,item.quantity.toLocaleString('pt-BR'),item.state,item.receivedBy||'Aguardando'])row.append(element('td',value));
+    for(const value of [stamp(item.time),item.id,item.sector,item.requester,item.material,item.quantity.toLocaleString('pt-BR'),item.state==='Recebido'&&!item.receivedBy?'Enviado':item.state,item.receivedBy||'Aguardando'])row.append(element('td',value));
     return row;
   }));
   $('report-rows').replaceChildren(...selected.sort((a,b)=>b.time-a.time).slice(0,100).map(item=>{
