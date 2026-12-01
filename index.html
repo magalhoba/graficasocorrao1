@@ -16,15 +16,15 @@ button{border:1px solid var(--line);color:var(--green);background:white;border-r
 header{background:#fff;color:#173c42;border-bottom:1px solid var(--line);padding:1.2rem 1.5rem}.logo{background:#087b80;color:white;border-radius:14px}.sub{color:#526b76}.demo{border-color:#cce3e5;color:#087b80;background:#effafa}
 main{max-width:1200px;padding-top:2.8rem}h1{letter-spacing:-.045em;font-weight:750}.intro{line-height:1.7}nav{background:#e6eef2;border-radius:16px;padding:6px;width:fit-content;gap:4px;margin:1.8rem 0}nav button{background:transparent;border:0;color:#425d68;padding:.85rem 1.1rem;border-radius:11px}nav button[aria-pressed=true]{background:#fff;color:#086e75;box-shadow:0 3px 12px #163d4810}
 .card{border-radius:22px;padding:1.65rem;box-shadow:0 8px 30px #213c4806}.side{background:#e3f4f3;border:0}.side h2{color:#086e75}input,select,textarea{border-color:#cad9df;border-radius:10px;padding:.85rem;background:#fbfdfe;min-height:48px}button{min-height:48px;border-radius:10px;padding:.7rem 1rem}button.primary{background:#087b80;border-color:#087b80}.grid{gap:1.25rem;margin:1.4rem 0}.order{padding:1.35rem;border-radius:16px;border-left:4px solid #087b80}.order h3{font-size:1.05rem;overflow-wrap:anywhere}.badge{background:#e2f4f1;color:#146658}.catalog-list button{font-size:.95rem;font-weight:550;padding:1rem;background:#f8fbfc;border-radius:12px}.catalog-list{gap:.85rem}.team-panel{margin-top:1.5rem;padding-top:1.5rem;border-top:1px solid var(--line)}#staff-name{font-weight:700;color:#087b80}.metrics{display:flex;gap:1rem;flex-wrap:wrap;margin:1rem 0}.metrics span{background:#eaf5f6;padding:.7rem 1rem;border-radius:12px}.foot{font-size:.9rem}li{margin-bottom:.55rem}
-@media(max-width:700px){main{padding:1.5rem 1rem 3rem}.demo{display:none}header{padding:1rem}nav{width:100%;display:grid;grid-template-columns:1fr 1fr}nav button{padding:.7rem .4rem;font-size:.9rem}.card{padding:1.2rem;border-radius:16px}.layout{gap:1rem}.side{padding:1.2rem}.grid{gap:1rem}.actions button,#request>button{flex:1;width:100%}.order-head{align-items:flex-start}.order{padding:1rem}.metrics{gap:.5rem}.metrics span{flex:1;min-width:100px}h1{font-size:2.2rem}}
+@media(max-width:700px){main{padding:1.5rem 1rem 3rem}.demo{display:inline-flex;align-items:center;margin-left:auto;font-size:.8rem;padding:.4rem .55rem;min-height:40px;white-space:nowrap}header{padding:1rem}.bar{gap:.45rem}.brand{font-size:.85rem}.sub{font-size:.7rem}nav{width:100%;display:grid;grid-template-columns:1fr 1fr}nav button{padding:.7rem .4rem;font-size:.9rem}.card{padding:1.2rem;border-radius:16px}.layout{gap:1rem}.side{padding:1.2rem}.grid{gap:1rem}.actions button,#request>button{flex:1;width:100%}.order-head{align-items:flex-start}.order{padding:1rem}.metrics{gap:.5rem}.metrics span{flex:1;min-width:100px}h1{font-size:2.2rem}}
 </style>
 </head>
 <body>
-<header><div class="bar"><span class="logo" aria-hidden="true">G</span><div><div class="brand">Gráfica do Socorrão 1</div><div class="sub">Hospital Municipal Djalma Marques</div></div><span class="demo">Gráfica interna</span></div></header>
+<header><div class="bar"><span class="logo" aria-hidden="true">G</span><div><div class="brand">Gráfica do Socorrão 1</div><div class="sub">Hospital Municipal Djalma Marques</div></div><button class="demo" type="button" id="internal-access">Gráfica interna</button></div></header>
 <main>
 <h1>Pedidos de impressos</h1>
 <p class="intro">Abra uma solicitação, acompanhe a produção e consulte a previsão informada pela gráfica.</p>
-<nav aria-label="Navegação"><button type="button" data-view="new" aria-pressed="true">Novo pedido</button><button type="button" data-view="track" aria-pressed="false">Acompanhar pedido</button><button type="button" data-view="catalog" aria-pressed="false">Catálogo</button><button type="button" data-view="queue" aria-pressed="false">Fila da gráfica</button></nav>
+<nav aria-label="Navegação"><button type="button" data-view="new" aria-pressed="true">Novo pedido</button><button type="button" data-view="track" aria-pressed="false">Acompanhar pedido</button><button type="button" data-view="catalog" aria-pressed="false">Catálogo</button></nav>
 <div id="notice" role="status"></div>
 <section id="new" class="layout">
 <div class="card"><h2>Nova solicitação</h2>
@@ -567,10 +567,13 @@ function show(id) {
     button.setAttribute('aria-pressed', String(active));
     $(button.dataset.view).hidden = !active;
   }
+  $('queue').hidden = id !== 'queue';
+  $('internal-access').setAttribute('aria-pressed', String(id === 'queue'));
   notice('');
   if (id === 'queue' && authorization) refreshQueue().catch(report);
   if (id === 'catalog') loadCatalog().catch(report);
 }
+$('internal-access').addEventListener('click', () => show('queue'));
 for (const button of document.querySelectorAll('[data-view]')) button.addEventListener('click', () => show(button.dataset.view));
 for (const sector of catalog.sectors) $('sector').append(element('option', sector));
 for (const material of catalog.materials) $('materials').append(element('option', material));
