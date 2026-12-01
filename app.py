@@ -27,6 +27,11 @@ TRANSICOES = {
     "Pronto para retirada": ["Entregue"],
     "Entregue": [],
 }
+# Limite de tentativas de login: após LIMITE_FALHAS erros dentro da janela, a chave fica bloqueada.
+LIMITE_FALHAS_USUARIO = 5
+LIMITE_FALHAS_ENDERECO = 20
+JANELA_TENTATIVAS = 15 * 60
+BLOQUEIO_SEGUNDOS = 15 * 60
 
 
 class Erro(Exception):
@@ -99,10 +104,14 @@ def criar_tabelas_equipe(db):
         colunas = [coluna[1] for coluna in db.execute("PRAGMA table_info(usuarios)")]
         if "papel" not in colunas:
             db.execute("ALTER TABLE usuarios ADD COLUMN papel TEXT NOT NULL DEFAULT 'equipe'")
+        if "ativo" not in colunas:
+            db.execute("ALTER TABLE usuarios ADD COLUMN ativo INTEGER NOT NULL DEFAULT 1")
     else:
         db.execute("ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS papel TEXT NOT NULL DEFAULT 'equipe'")
+        db.execute("ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS ativo INTEGER NOT NULL DEFAULT 1")
     db.execute("CREATE TABLE IF NOT EXISTS sessoes (token TEXT PRIMARY KEY, login TEXT NOT NULL, expira BIGINT NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS materiais (chave TEXT PRIMARY KEY, nome TEXT NOT NULL, autor TEXT NOT NULL)")
+    db.execute("CREATE TABLE IF NOT EXISTS tentativas (chave TEXT PRIMARY KEY, falhas INTEGER NOT NULL, inicio BIGINT NOT NULL, bloqueado_ate BIGINT NOT NULL)")
 
 
 def senha_hash(senha, sal=None):
@@ -110,26 +119,70 @@ def senha_hash(senha, sal=None):
     return sal + ":" + hashlib.pbkdf2_hmac("sha256", senha.encode(), sal.encode(), 600000).hex()
 
 
-def autenticar(db, dados):
+def acesso_inicial_liberado(db):
+    """A senha geral (GRAFICA_SENHA_EQUIPE) só vale enquanto não houver administrador individual ativo."""
+    if os.environ.get("GRAFICA_LIBERAR_ACESSO_INICIAL") == "1":
+        return True
+    return executar(db, "SELECT 1 FROM usuarios WHERE papel = 'admin' AND ativo = 1 LIMIT 1").fetchone() is None
+
+
+def endereco(environ):
+    # Na Vercel o primeiro valor de X-Forwarded-For é o IP do cliente; localmente usa REMOTE_ADDR.
+    encaminhado = environ.get("HTTP_X_FORWARDED_FOR", "").split(",")[0].strip()
+    return (encaminhado or environ.get("HTTP_X_REAL_IP", "") or environ.get("REMOTE_ADDR", ""))[:64]
+
+
+def verificar_bloqueio(db, chaves):
+    agora = int(time.time())
+    for chave in chaves:
+        linha = executar(db, "SELECT bloqueado_ate FROM tentativas WHERE chave = ?", (chave,)).fetchone()
+        if linha and linha[0] > agora:
+            minutos = max(1, -(-(linha[0] - agora) // 60))
+            raise Erro("429 Too Many Requests", f"Muitas tentativas de acesso. Aguarde {minutos} min e tente novamente.")
+
+
+def registrar_falha(db, chave, limite):
+    agora = int(time.time())
+    executar(db, """INSERT INTO tentativas(chave, falhas, inicio, bloqueado_ate) VALUES (?, 1, ?, 0)
+        ON CONFLICT(chave) DO UPDATE SET
+            falhas = CASE WHEN tentativas.inicio < ? THEN 1 ELSE tentativas.falhas + 1 END,
+            inicio = CASE WHEN tentativas.inicio < ? THEN ? ELSE tentativas.inicio END""",
+             (chave, agora, agora - JANELA_TENTATIVAS, agora - JANELA_TENTATIVAS, agora))
+    executar(db, "UPDATE tentativas SET bloqueado_ate = ?, falhas = 0, inicio = ? WHERE chave = ? AND falhas >= ?",
+             (agora + BLOQUEIO_SEGUNDOS, agora, chave, limite))
+
+
+def autenticar(db, dados, ip=""):
     login = texto(dados, "login", 80, True).lower()
     senha = texto(dados, "password", 200, True)
+    chave_usuario, chave_ip = "usuario:" + login, "ip:" + ip
+    verificar_bloqueio(db, [chave_usuario, chave_ip] if ip else [chave_usuario])
     if login == "administrador":
         segredo = os.environ.get("GRAFICA_SENHA_EQUIPE", "")
         valido = bool(segredo) and hmac.compare_digest(senha.encode(), segredo.encode())
+        if valido and not acesso_inicial_liberado(db):
+            raise Erro("403 Forbidden", "O acesso inicial foi desativado. Entre com sua conta individual de administrador.")
         nome = "Administrador"
         papel = "admin"
     else:
-        linha = executar(db, "SELECT nome, senha, papel FROM usuarios WHERE login = ?", (login,)).fetchone()
+        linha = executar(db, "SELECT nome, senha, papel, ativo FROM usuarios WHERE login = ?", (login,)).fetchone()
         armazenada = linha[1] if linha else senha_hash("credencial-inexistente")
         valido = hmac.compare_digest(senha_hash(senha, armazenada.split(":")[0]), armazenada) and linha is not None
+        if valido and not linha[3]:
+            raise Erro("403 Forbidden", "Esta conta foi desativada. Procure o administrador da gráfica.")
         nome = linha[0] if linha else ""
         papel = linha[2] if linha else "equipe"
     if not valido:
+        registrar_falha(db, chave_usuario, LIMITE_FALHAS_USUARIO)
+        if ip:
+            registrar_falha(db, chave_ip, LIMITE_FALHAS_ENDERECO)
+        db.commit()  # A falha precisa ficar gravada mesmo com o erro desfazendo a transação.
         raise Erro("401 Unauthorized", "Usuário ou senha incorretos.")
+    executar(db, "DELETE FROM tentativas WHERE chave = ?", (chave_usuario,))
     token = secrets.token_urlsafe(32)
     executar(db, "DELETE FROM sessoes WHERE expira < ?", (int(time.time()),))
     executar(db, "INSERT INTO sessoes VALUES (?, ?, ?)", (hashlib.sha256(token.encode()).hexdigest(), login, int(time.time()) + 28800))
-    return {"token": token, "name": nome, "admin": papel == "admin"}
+    return {"token": token, "login": login, "name": nome, "admin": papel == "admin"}
 
 
 def equipe(environ, db):
@@ -139,9 +192,11 @@ def equipe(environ, db):
         raise Erro("401 Unauthorized", "Entre com sua conta da gráfica.")
     login = linha[0]
     if login == "administrador":
+        if not acesso_inicial_liberado(db):
+            raise Erro("401 Unauthorized", "O acesso inicial foi desativado. Entre com sua conta individual de administrador.")
         return {"login": login, "name": "Administrador", "admin": True}
-    usuario = executar(db, "SELECT nome, papel FROM usuarios WHERE login = ?", (login,)).fetchone()
-    if not usuario:
+    usuario = executar(db, "SELECT nome, papel, ativo FROM usuarios WHERE login = ?", (login,)).fetchone()
+    if not usuario or not usuario[2]:
         raise Erro("401 Unauthorized", "Conta indisponível.")
     return {"login": login, "name": usuario[0], "admin": usuario[1] == "admin"}
 
@@ -271,29 +326,63 @@ def atualizar(db, protocolo, dados, autor=None):
     return {"serial": serial, **pedido}
 
 
+def exigir_admin(environ, db, mensagem="Apenas administradores podem gerenciar a equipe."):
+    autor = equipe(environ, db)
+    if not autor["admin"]:
+        raise Erro("403 Forbidden", mensagem)
+    return autor
+
+
+def validar_senha(dados):
+    senha = texto(dados, "password", 200, True)
+    if len(senha) < 10:
+        raise Erro("400 Bad Request", "Use uma senha de pelo menos 10 caracteres.")
+    return senha
+
+
+def alterar_usuario(db, autor, login, dados):
+    linha = executar(db, "SELECT nome, papel, ativo FROM usuarios WHERE login = ?", (login,)).fetchone()
+    if not linha:
+        raise Erro("404 Not Found", "Integrante não encontrado.")
+    ativo = dados.get("active")
+    if ativo is not None and type(ativo) is not bool:
+        raise Erro("400 Bad Request", "Situação inválida.")
+    if ativo is None and "password" not in dados:
+        raise Erro("400 Bad Request", "Nenhuma alteração para salvar.")
+    if ativo is False and login == autor["login"]:
+        raise Erro("400 Bad Request", "Você não pode desativar a própria conta.")
+    if "password" in dados:
+        executar(db, "UPDATE usuarios SET senha = ? WHERE login = ?", (senha_hash(validar_senha(dados)), login))
+    if ativo is not None:
+        executar(db, "UPDATE usuarios SET ativo = ? WHERE login = ?", (int(ativo), login))
+        if ativo:
+            executar(db, "DELETE FROM tentativas WHERE chave = ?", ("usuario:" + login,))
+    # Troca de senha ou desativação encerra as sessões abertas dessa conta.
+    executar(db, "DELETE FROM sessoes WHERE login = ?", (login,))
+    ativo_final = linha[2] if ativo is None else int(ativo)
+    return {"login": login, "name": linha[0], "role": linha[1], "active": bool(ativo_final)}
+
+
 def api(environ, metodo, caminho):
     correspondencia = re.fullmatch(r"/api/orders/(GRA-[A-F0-9]{16})/status", caminho)
+    conta = re.fullmatch(r"/api/users/([a-z0-9._-]{3,80})", caminho)
     with banco() as db:
         if isinstance(db, sqlite3.Connection):
             criar_tabelas_equipe(db)
         if metodo == "POST" and caminho == "/api/login":
-            return "200 OK", autenticar(db, corpo(environ))
+            return "200 OK", autenticar(db, corpo(environ), endereco(environ))
         if metodo == "POST" and caminho == "/api/logout":
             equipe(environ, db)
             token = environ.get("HTTP_AUTHORIZATION", "").removeprefix("Bearer ")
             executar(db, "DELETE FROM sessoes WHERE token = ?", (hashlib.sha256(token.encode()).hexdigest(),))
             return "200 OK", {"ok": True}
         if metodo == "POST" and caminho == "/api/users":
-            autor = equipe(environ, db)
-            if not autor["admin"]:
-                raise Erro("403 Forbidden", "Apenas o administrador pode cadastrar a equipe.")
+            autor = exigir_admin(environ, db, "Apenas o administrador pode cadastrar a equipe.")
             dados = corpo(environ)
             login = texto(dados, "login", 80, True).lower()
             if not re.fullmatch(r"[a-z0-9._-]{3,80}", login) or login == "administrador":
                 raise Erro("400 Bad Request", "Use um usuário com letras, números, ponto ou hífen, com pelo menos 3 caracteres.")
-            senha = texto(dados, "password", 200, True)
-            if len(senha) < 10:
-                raise Erro("400 Bad Request", "Use uma senha de pelo menos 10 caracteres.")
+            senha = validar_senha(dados)
             nome = texto(dados, "name", 100, True)
             papel = texto(dados, "role", 10) or "equipe"
             if papel not in ("equipe", "admin"):
@@ -301,7 +390,19 @@ def api(environ, metodo, caminho):
             resultado = executar(db, "INSERT INTO usuarios(login, nome, senha, papel) VALUES (?, ?, ?, ?) ON CONFLICT(login) DO NOTHING", (login, nome, senha_hash(senha), papel))
             if resultado.rowcount == 0:
                 raise Erro("409 Conflict", "Este usuário já está cadastrado.")
-            return "201 Created", {"name": nome}
+            encerrou = papel == "admin" and autor["login"] == "administrador" and not acesso_inicial_liberado(db)
+            if encerrou:
+                executar(db, "DELETE FROM sessoes WHERE login = 'administrador'")
+            return "201 Created", {"name": nome, "initialAccessClosed": encerrou}
+        if metodo == "GET" and caminho == "/api/users":
+            exigir_admin(environ, db)
+            return "200 OK", [
+                {"login": row[0], "name": row[1], "role": row[2], "active": bool(row[3])}
+                for row in executar(db, "SELECT login, nome, papel, ativo FROM usuarios ORDER BY nome")
+            ]
+        if metodo == "POST" and conta:
+            autor = exigir_admin(environ, db)
+            return "200 OK", alterar_usuario(db, autor, conta[1], corpo(environ))
         if metodo == "GET" and caminho == "/api/reports":
             autor = equipe(environ, db)
             if not autor["admin"]:

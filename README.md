@@ -29,7 +29,7 @@ Na Vercel, o `main.py` expõe um app Flask que repassa todas as requisições pa
 
 1. Na Vercel, importe o repositório `magalhoba/graficasocorrao1` da branch `main`, usando a raiz do projeto.
 2. Conecte um banco PostgreSQL ao projeto. Uma opção é a integração Neon na aba **Storage**. Use uma URL de conexão com pool, quando disponível. A aplicação aceita `DATABASE_URL` ou `POSTGRES_URL`.
-3. Defina `GRAFICA_SENHA_EQUIPE` nas variáveis de ambiente do projeto. Essa senha permite o acesso inicial do usuário `administrador`, que cadastra as contas individuais da equipe.
+3. Defina `GRAFICA_SENHA_EQUIPE` nas variáveis de ambiente do projeto. Essa senha permite o acesso inicial do usuário `administrador`, que cadastra as contas individuais da equipe. Ela deixa de funcionar assim que existir uma conta individual com perfil Administrador ativa.
 4. Faça o deploy ou o redeploy depois de salvar as variáveis. O primeiro acesso à API inicializa a tabela de pedidos no PostgreSQL.
 
 Teste um pedido fictício de ponta a ponta e confirme que ele continua acessível após um novo deploy. Use um banco separado caso habilite o ambiente de Preview. A hospedagem inicia um banco novo. Se já houver pedidos reais no SQLite local, importe-os antes de começar a trabalhar no novo endereço.
@@ -45,3 +45,10 @@ Para uso na rede do hospital, inicialize o banco com `python app.py --init-only`
 As sessões individuais duram oito horas e são encerradas pelo botão Encerrar acesso. Cada atualização registra a identidade da conta autenticada. O botão Confirmar recebimento grava o responsável e a data antes de liberar as mudanças de etapa. Pedidos antigos exibem o histórico já existente e podem receber a confirmação da equipe.
 
 Na fila, a equipe pode adicionar impressos ao catálogo compartilhado. Os impressos iniciais continuam disponíveis. Novas contas são cadastradas pelo administrador, com senhas de pelo menos dez caracteres armazenadas por hash PBKDF2.
+
+## Segurança do acesso
+
+- **Senha geral só no início.** O usuário `administrador` com a senha `GRAFICA_SENHA_EQUIPE` serve apenas para a primeira configuração. Ao cadastrar a primeira conta individual com perfil Administrador, esse acesso é desativado e a sessão aberta com ele é encerrada. Se nenhum administrador individual ficar ativo, a senha geral volta a valer.
+- **Recuperação.** Se todos os administradores perderem o acesso, defina `GRAFICA_LIBERAR_ACESSO_INICIAL=1` no servidor, faça o redeploy, entre como `administrador`, ajuste as contas e remova a variável em seguida.
+- **Limite de tentativas.** Cinco senhas erradas para o mesmo usuário em 15 minutos bloqueiam esse usuário por 15 minutos. Vinte erros vindos do mesmo endereço de rede bloqueiam esse endereço pelo mesmo tempo. Um administrador pode liberar o bloqueio de um integrante clicando em Reativar ou trocando a senha dele.
+- **Gestão da equipe.** Em Ajustes, o administrador vê os integrantes, troca a senha de qualquer um e desativa ou reativa contas. Trocar a senha ou desativar encerra na hora as sessões abertas da pessoa. Ninguém pode desativar a própria conta.
