@@ -56,6 +56,8 @@ with tempfile.TemporaryDirectory() as pasta:
     assert call("POST", "/api/catalog", {"name":"NOVO IMPRESSO"}, True)[0] == 409
     assert json.loads(call("GET", "/api/catalog")[1]) == ["Novo impresso"]
     assert call("GET", "/")[0] == 200
+    status, body = call("GET", "/sw.js")
+    assert status == 200 and b"notificationclick" in body
     assert call("GET", "/api/queue")[0] == 401
     assert call("POST", "/api/orders", {"sector": "CME"})[0] == 400
     status, body = call("POST", "/api/orders", dict(sector="CME", requester="Teste",

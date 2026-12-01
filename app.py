@@ -493,6 +493,10 @@ def application(environ, start_response):
             status = "200 OK"
             tipo = "text/html; charset=utf-8"
             resposta = (ROOT / "index.html").read_bytes()
+        elif metodo == "GET" and caminho == "/sw.js":
+            status = "200 OK"
+            tipo = "text/javascript; charset=utf-8"
+            resposta = (ROOT / "sw.js").read_bytes()
         else:
             status, objeto = api(environ, metodo, caminho)
             resposta = json.dumps(objeto, ensure_ascii=False).encode()
