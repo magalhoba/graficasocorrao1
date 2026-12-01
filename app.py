@@ -95,6 +95,12 @@ def inicializar():
 
 def criar_tabelas_equipe(db):
     db.execute("CREATE TABLE IF NOT EXISTS usuarios (login TEXT PRIMARY KEY, nome TEXT NOT NULL, senha TEXT NOT NULL)")
+    if isinstance(db, sqlite3.Connection):
+        colunas = [coluna[1] for coluna in db.execute("PRAGMA table_info(usuarios)")]
+        if "papel" not in colunas:
+            db.execute("ALTER TABLE usuarios ADD COLUMN papel TEXT NOT NULL DEFAULT 'equipe'")
+    else:
+        db.execute("ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS papel TEXT NOT NULL DEFAULT 'equipe'")
     db.execute("CREATE TABLE IF NOT EXISTS sessoes (token TEXT PRIMARY KEY, login TEXT NOT NULL, expira BIGINT NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS materiais (chave TEXT PRIMARY KEY, nome TEXT NOT NULL, autor TEXT NOT NULL)")
 
@@ -111,17 +117,19 @@ def autenticar(db, dados):
         segredo = os.environ.get("GRAFICA_SENHA_EQUIPE", "")
         valido = bool(segredo) and hmac.compare_digest(senha.encode(), segredo.encode())
         nome = "Administrador"
+        papel = "admin"
     else:
-        linha = executar(db, "SELECT nome, senha FROM usuarios WHERE login = ?", (login,)).fetchone()
+        linha = executar(db, "SELECT nome, senha, papel FROM usuarios WHERE login = ?", (login,)).fetchone()
         armazenada = linha[1] if linha else senha_hash("credencial-inexistente")
         valido = hmac.compare_digest(senha_hash(senha, armazenada.split(":")[0]), armazenada) and linha is not None
         nome = linha[0] if linha else ""
+        papel = linha[2] if linha else "equipe"
     if not valido:
         raise Erro("401 Unauthorized", "Usuário ou senha incorretos.")
     token = secrets.token_urlsafe(32)
     executar(db, "DELETE FROM sessoes WHERE expira < ?", (int(time.time()),))
     executar(db, "INSERT INTO sessoes VALUES (?, ?, ?)", (hashlib.sha256(token.encode()).hexdigest(), login, int(time.time()) + 28800))
-    return {"token": token, "name": nome, "admin": login == "administrador"}
+    return {"token": token, "name": nome, "admin": papel == "admin"}
 
 
 def equipe(environ, db):
@@ -130,8 +138,12 @@ def equipe(environ, db):
     if not linha:
         raise Erro("401 Unauthorized", "Entre com sua conta da gráfica.")
     login = linha[0]
-    nome = "Administrador" if login == "administrador" else executar(db, "SELECT nome FROM usuarios WHERE login = ?", (login,)).fetchone()[0]
-    return {"login": login, "name": nome}
+    if login == "administrador":
+        return {"login": login, "name": "Administrador", "admin": True}
+    usuario = executar(db, "SELECT nome, papel FROM usuarios WHERE login = ?", (login,)).fetchone()
+    if not usuario:
+        raise Erro("401 Unauthorized", "Conta indisponível.")
+    return {"login": login, "name": usuario[0], "admin": usuario[1] == "admin"}
 
 
 def texto(dados, chave, limite, obrigatorio=False):
@@ -259,7 +271,7 @@ def api(environ, metodo, caminho):
             return "200 OK", {"ok": True}
         if metodo == "POST" and caminho == "/api/users":
             autor = equipe(environ, db)
-            if autor["login"] != "administrador":
+            if not autor["admin"]:
                 raise Erro("403 Forbidden", "Apenas o administrador pode cadastrar a equipe.")
             dados = corpo(environ)
             login = texto(dados, "login", 80, True).lower()
@@ -269,10 +281,26 @@ def api(environ, metodo, caminho):
             if len(senha) < 10:
                 raise Erro("400 Bad Request", "Use uma senha de pelo menos 10 caracteres.")
             nome = texto(dados, "name", 100, True)
-            resultado = executar(db, "INSERT INTO usuarios VALUES (?, ?, ?) ON CONFLICT(login) DO NOTHING", (login, nome, senha_hash(senha)))
+            papel = texto(dados, "role", 10) or "equipe"
+            if papel not in ("equipe", "admin"):
+                raise Erro("400 Bad Request", "Perfil inválido.")
+            resultado = executar(db, "INSERT INTO usuarios(login, nome, senha, papel) VALUES (?, ?, ?, ?) ON CONFLICT(login) DO NOTHING", (login, nome, senha_hash(senha), papel))
             if resultado.rowcount == 0:
                 raise Erro("409 Conflict", "Este usuário já está cadastrado.")
             return "201 Created", {"name": nome}
+        if metodo == "GET" and caminho == "/api/reports":
+            autor = equipe(environ, db)
+            if not autor["admin"]:
+                raise Erro("403 Forbidden", "Relatórios disponíveis apenas para administradores.")
+            pedidos = [json.loads(row[0]) for row in db.execute("SELECT pedido FROM pedidos")]
+            return "200 OK", {
+                "total": len(pedidos), "urgent": sum(p.get("urgent", False) for p in pedidos),
+                "pending": sum(not p.get("receivedBy") and p.get("state") != "Entregue" for p in pedidos),
+                "production": sum(p.get("state") == "Em produção" for p in pedidos),
+                "ready": sum(p.get("state") == "Pronto para retirada" for p in pedidos),
+                "delivered": sum(p.get("state") == "Entregue" for p in pedidos),
+                "bySector": sorted([[sector, sum(p.get("sector") == sector for p in pedidos)] for sector in {p.get("sector") for p in pedidos}], key=lambda row: -row[1]),
+            }
         if metodo == "GET" and caminho == "/api/catalog":
             return "200 OK", [row[0] for row in db.execute("SELECT nome FROM materiais ORDER BY nome")]
         if metodo == "POST" and caminho == "/api/catalog":

@@ -21,6 +21,7 @@ body.login-mode main>h1,body.login-mode main>.intro,body.login-mode main>nav,bod
 body.staff-mode main>nav{display:none}
 .order{display:grid;gap:1.1rem}.order-head{align-items:flex-start;gap:1rem;padding-bottom:1rem;border-bottom:1px solid var(--line)}.order-title{min-width:0}.order-protocol{display:block;font-size:.83rem;font-weight:700;color:var(--green);letter-spacing:.03em;overflow-wrap:anywhere}.order-title h3{margin-top:.3rem;font-size:1.2rem;line-height:1.35}.order-badges{display:flex;gap:.45rem;flex-wrap:wrap}.order-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1.15rem 1.5rem}.order-field{min-width:0;overflow-wrap:anywhere}.order-label{display:block;color:var(--muted);font-size:.83rem;margin-bottom:.18rem}.order-field strong{font-size:.97rem;font-weight:650;line-height:1.4}.order-notes{display:grid;gap:.8rem;padding:1rem;background:#f4f8f9;border-radius:12px}.order-receipt{margin:0!important;padding:.8rem 1rem;border-radius:10px;background:#eaf5f6;color:#155963}.order details{margin-top:0}.order ol{margin-bottom:0}@media(max-width:700px){.order-facts{grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}.order-head{display:grid}.order-title h3{font-size:1.1rem}}@media(max-width:420px){.order-facts{grid-template-columns:1fr 1fr}.order-field strong{font-size:.92rem}}
 .staff-bar{display:flex;align-items:center;justify-content:space-between;gap:1rem}.staff-bar p{margin:0}.staff-tabs{display:flex;gap:.5rem;border-bottom:1px solid var(--line);margin:1.25rem 0 1.5rem}.staff-tabs button{border:0;border-radius:10px 10px 0 0;background:transparent;color:var(--muted);padding:.8rem 1.2rem}.staff-tabs button[aria-selected=true]{color:var(--green);background:#eaf5f6;box-shadow:inset 0 -3px var(--green)}#staff-settings .team-panel:first-child{border-top:0;padding-top:0;margin-top:0}@media(max-width:700px){.staff-tabs button{flex:1}}
+.report-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.8rem;margin-bottom:1.5rem}.report-stat{display:grid;gap:.25rem;padding:1rem;background:#eaf5f6;border-radius:12px}.report-stat strong{font-size:1.65rem;color:var(--green)}.report-stat span{color:var(--muted)}.report-row{display:flex;justify-content:space-between;gap:1rem;padding:.65rem .2rem;border-bottom:1px solid var(--line)}.report-row span{overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -52,9 +53,9 @@ body.staff-mode main>nav{display:none}
 <p class="muted" id="catalog-count" aria-live="polite"></p>
 <ul id="catalog-list" class="catalog-list"></ul>
 </section>
-<section id="queue" class="card" hidden><h2 id="queue-title">Acesso da gráfica</h2><p id="login-intro" class="muted">Entre com seu usuário e senha para acessar os pedidos e a fila de produção.</p><form id="staff-access" class="grid"><label>Usuário<input id="staff-login" required maxlength="80" autocomplete="username" placeholder="Seu usuário"></label><label>Senha<input id="staff-password" type="password" required maxlength="200" autocomplete="current-password"></label><div class="actions"><button class="primary" type="submit">Entrar</button></div></form><div id="staff-workspace" hidden><div class="staff-bar"><p id="staff-name"></p><button type="button" id="logout">Sair</button></div><div class="staff-tabs" role="tablist" aria-label="Área da gráfica"><button type="button" id="tab-requests" role="tab" aria-selected="true" aria-controls="staff-requests">Solicitações</button><button type="button" id="tab-settings" role="tab" aria-selected="false" aria-controls="staff-settings">Ajustes</button></div><div id="staff-requests" role="tabpanel" aria-labelledby="tab-requests"><div id="metrics" class="metrics"></div><div class="actions"><button type="button" id="refresh">Atualizar fila</button></div><div class="grid"><label>Buscar por setor, impresso ou protocolo<input id="search"></label><label>Etapa<select id="filter"><option value="">Todas as etapas</option></select></label></div><p class="muted" id="count" aria-live="polite"></p><div id="orders" class="orders"></div></div>
+<section id="queue" class="card" hidden><h2 id="queue-title">Acesso da gráfica</h2><p id="login-intro" class="muted">Entre com seu usuário e senha para acessar os pedidos e a fila de produção.</p><form id="staff-access" class="grid"><label>Usuário<input id="staff-login" required maxlength="80" autocomplete="username" placeholder="Seu usuário"></label><label>Senha<input id="staff-password" type="password" required maxlength="200" autocomplete="current-password"></label><div class="actions"><button class="primary" type="submit">Entrar</button></div></form><div id="staff-workspace" hidden><div class="staff-bar"><p id="staff-name"></p><button type="button" id="logout">Sair</button></div><div class="staff-tabs" role="tablist" aria-label="Área da gráfica"><button type="button" id="tab-requests" role="tab" aria-selected="true" aria-controls="staff-requests">Solicitações</button><button type="button" id="tab-settings" role="tab" aria-selected="false" aria-controls="staff-settings">Ajustes</button><button type="button" id="tab-reports" role="tab" aria-selected="false" aria-controls="staff-reports" hidden>Relatórios</button></div><div id="staff-requests" role="tabpanel" aria-labelledby="tab-requests"><div id="metrics" class="metrics"></div><div class="actions"><button type="button" id="refresh">Atualizar fila</button></div><div class="grid"><label>Buscar por setor, impresso ou protocolo<input id="search"></label><label>Etapa<select id="filter"><option value="">Todas as etapas</option></select></label></div><p class="muted" id="count" aria-live="polite"></p><div id="orders" class="orders"></div></div>
 <div id="staff-settings" role="tabpanel" aria-labelledby="tab-settings" hidden><div class="team-panel"><h3>Adicionar impresso ao catálogo</h3><form id="add-material" class="grid"><label>Nome do impresso<input name="name" required maxlength="160"></label><div class="actions"><button class="primary">Adicionar impresso</button></div></form></div>
-<div id="user-panel" class="team-panel" hidden><h3>Cadastrar integrante da equipe</h3><form id="add-user" class="grid"><label>Nome completo<input name="name" required maxlength="100" autocomplete="off"></label><label>Usuário<input name="login" required pattern="[a-zA-Z0-9._-]{3,80}" maxlength="80" autocomplete="off"></label><label>Senha individual<input name="password" type="password" required minlength="10" maxlength="200" autocomplete="new-password"></label><div class="actions"><button class="primary">Cadastrar integrante</button></div></form></div></div></div></section>
+<div id="user-panel" class="team-panel" hidden><h3>Cadastrar integrante da equipe</h3><form id="add-user" class="grid"><label>Nome completo<input name="name" required maxlength="100" autocomplete="off"></label><label>Usuário<input name="login" required pattern="[a-zA-Z0-9._-]{3,80}" maxlength="80" autocomplete="off"></label><label>Perfil<select name="role"><option value="equipe">Equipe da gráfica</option><option value="admin">Administrador</option></select></label><label>Senha individual<input name="password" type="password" required minlength="10" maxlength="200" autocomplete="new-password"></label><div class="actions"><button class="primary">Cadastrar integrante</button></div></form></div></div><div id="staff-reports" role="tabpanel" aria-labelledby="tab-reports" hidden><div id="report-metrics" class="report-metrics"></div><h3>Solicitações por setor</h3><div id="report-sectors" class="report-sectors"></div></div></div></section>
 <p class="foot">Guarde seu protocolo para consultar o pedido. Use este formulário para material gráfico.</p>
 </main>
 <script>
@@ -823,6 +824,7 @@ $('staff-access').addEventListener('submit', async (event) => {
     authorization = 'Bearer ' + staffUser.token;
     $('staff-name').textContent = 'Olá, ' + staffUser.name;
     $('user-panel').hidden = !staffUser.admin;
+    $('tab-reports').hidden = !staffUser.admin;
     await refreshQueue();
     $('staff-access').hidden = true;
     $('staff-workspace').hidden = false;
@@ -840,16 +842,33 @@ $('staff-access').addEventListener('submit', async (event) => {
     button.disabled = false;
   }
 });
-function selectStaffTab(tab) {
-  const requests = tab === 'requests';
-  $('staff-requests').hidden = !requests;
-  $('staff-settings').hidden = requests;
-  $('tab-requests').setAttribute('aria-selected', String(requests));
-  $('tab-settings').setAttribute('aria-selected', String(!requests));
-  $('queue-title').textContent = requests ? 'Solicitações' : 'Ajustes';
+async function selectStaffTab(tab) {
+  if (tab === 'reports' && !staffUser?.admin) return;
+  for (const name of ['requests', 'settings', 'reports']) {
+    $('staff-' + name).hidden = tab !== name;
+    $('tab-' + name).setAttribute('aria-selected', String(tab === name));
+  }
+  $('queue-title').textContent = {requests:'Solicitações',settings:'Ajustes',reports:'Relatórios'}[tab];
+  if (tab === 'reports') {
+    try {
+      const report = await api('/api/reports', {staff:true});
+      const metrics = [['Pedidos recebidos',report.total],['Urgentes',report.urgent],['Aguardando confirmação',report.pending],['Em produção',report.production],['Prontos',report.ready],['Entregues',report.delivered]];
+      $('report-metrics').replaceChildren(...metrics.map(([label,value]) => {
+        const item = element('div', '', 'report-stat');
+        item.append(element('strong', String(value)), element('span', label));
+        return item;
+      }));
+      $('report-sectors').replaceChildren(...report.bySector.map(([sector,count]) => {
+        const row = element('div', '', 'report-row');
+        row.append(element('span', sector), element('strong', String(count)));
+        return row;
+      }));
+    } catch (error) { report(error); }
+  }
 }
 $('tab-requests').addEventListener('click', () => selectStaffTab('requests'));
 $('tab-settings').addEventListener('click', () => selectStaffTab('settings'));
+$('tab-reports').addEventListener('click', () => selectStaffTab('reports'));
 $('refresh').addEventListener('click', () => refreshQueue().catch(report));
 $('logout').addEventListener('click', async () => {
   await endSession();

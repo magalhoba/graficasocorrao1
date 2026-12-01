@@ -33,10 +33,20 @@ with tempfile.TemporaryDirectory() as pasta:
     user = {"login":"maria", "name":"Maria Silva", "password":"senha-individual-123"}
     assert call("POST", "/api/users", user, True)[0] == 201
     assert call("POST", "/api/users", user, True)[0] == 409
+    admin_user = {"login":"gestora", "name":"Gestora", "password":"senha-admin-123", "role":"admin"}
+    assert call("POST", "/api/users", admin_user, True)[0] == 201
+    assert call("GET", "/api/reports", staff=True)[0] == 200
     status, body = call("POST", "/api/login", {"login":"maria", "password":user["password"]})
     assert status == 200
     auth = "Bearer " + json.loads(body)["token"]
     assert call("POST", "/api/users", user, True)[0] == 403
+    assert call("GET", "/api/reports", staff=True)[0] == 403
+    employee_auth = auth
+    status, body = call("POST", "/api/login", {"login":"gestora", "password":admin_user["password"]})
+    assert status == 200 and json.loads(body)["admin"] is True
+    auth = "Bearer " + json.loads(body)["token"]
+    assert call("GET", "/api/reports", staff=True)[0] == 200
+    auth = employee_auth
     assert call("POST", "/api/catalog", {"name":"Novo impresso"})[0] == 401
     assert call("POST", "/api/catalog", {"name":"Novo impresso"}, True)[0] == 201
     assert call("POST", "/api/catalog", {"name":"NOVO IMPRESSO"}, True)[0] == 409
