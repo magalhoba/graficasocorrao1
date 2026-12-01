@@ -300,6 +300,12 @@ def api(environ, metodo, caminho):
                 "ready": sum(p.get("state") == "Pronto para retirada" for p in pedidos),
                 "delivered": sum(p.get("state") == "Entregue" for p in pedidos),
                 "bySector": sorted([[sector, sum(p.get("sector") == sector for p in pedidos)] for sector in {p.get("sector") for p in pedidos}], key=lambda row: -row[1]),
+                "deliveries": [
+                    {"id": p.get("id"), "sector": p.get("sector", ""), "material": p.get("material", ""),
+                     "quantity": p["delivery"]["quantity"], "time": next((e.get("time") for e in reversed(p.get("history", [])) if e.get("state") == "Entregue"), None),
+                     "staff": next((e.get("actor", {}).get("name", "") for e in reversed(p.get("history", [])) if e.get("state") == "Entregue" and e.get("actor")), "")}
+                    for p in pedidos if p.get("state") == "Entregue" and p.get("delivery")
+                ],
             }
         if metodo == "GET" and caminho == "/api/catalog":
             return "200 OK", [row[0] for row in db.execute("SELECT nome FROM materiais ORDER BY nome")]

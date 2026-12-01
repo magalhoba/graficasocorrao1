@@ -22,6 +22,7 @@ body.staff-mode main>nav{display:none}
 .order{display:grid;gap:1.1rem}.order-head{align-items:flex-start;gap:1rem;padding-bottom:1rem;border-bottom:1px solid var(--line)}.order-title{min-width:0}.order-protocol{display:block;font-size:.83rem;font-weight:700;color:var(--green);letter-spacing:.03em;overflow-wrap:anywhere}.order-title h3{margin-top:.3rem;font-size:1.2rem;line-height:1.35}.order-badges{display:flex;gap:.45rem;flex-wrap:wrap}.order-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1.15rem 1.5rem}.order-field{min-width:0;overflow-wrap:anywhere}.order-label{display:block;color:var(--muted);font-size:.83rem;margin-bottom:.18rem}.order-field strong{font-size:.97rem;font-weight:650;line-height:1.4}.order-notes{display:grid;gap:.8rem;padding:1rem;background:#f4f8f9;border-radius:12px}.order-receipt{margin:0!important;padding:.8rem 1rem;border-radius:10px;background:#eaf5f6;color:#155963}.order details{margin-top:0}.order ol{margin-bottom:0}@media(max-width:700px){.order-facts{grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}.order-head{display:grid}.order-title h3{font-size:1.1rem}}@media(max-width:420px){.order-facts{grid-template-columns:1fr 1fr}.order-field strong{font-size:.92rem}}
 .staff-bar{display:flex;align-items:center;justify-content:space-between;gap:1rem}.staff-bar p{margin:0}.staff-tabs{display:flex;gap:.5rem;border-bottom:1px solid var(--line);margin:1.25rem 0 1.5rem}.staff-tabs button{border:0;border-radius:10px 10px 0 0;background:transparent;color:var(--muted);padding:.8rem 1.2rem}.staff-tabs button[aria-selected=true]{color:var(--green);background:#eaf5f6;box-shadow:inset 0 -3px var(--green)}#staff-settings .team-panel:first-child{border-top:0;padding-top:0;margin-top:0}@media(max-width:700px){.staff-tabs button{flex:1}}
 .report-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.8rem;margin-bottom:1.5rem}.report-stat{display:grid;gap:.25rem;padding:1rem;background:#eaf5f6;border-radius:12px}.report-stat strong{font-size:1.65rem;color:var(--green)}.report-stat span{color:var(--muted)}.report-row{display:flex;justify-content:space-between;gap:1rem;padding:.65rem .2rem;border-bottom:1px solid var(--line)}.report-row span{overflow-wrap:anywhere}
+.report-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1rem;margin:1.3rem 0}.report-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin:1rem 0}.report-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:1.2rem;min-width:0}.report-card h3{margin-bottom:1rem}.report-bars{display:grid;gap:.85rem}.report-bar-caption{display:flex;justify-content:space-between;gap:.75rem;font-size:.9rem;overflow-wrap:anywhere}.report-bar-caption span{min-width:0}.report-bar-track{height:10px;border-radius:99px;background:#e8f0f3;margin-top:.3rem;overflow:hidden}.report-bar-fill{height:100%;border-radius:99px;background:#087b80}.report-table-scroll{overflow-x:auto}.report-table{width:100%;border-collapse:collapse;min-width:760px;text-align:left}.report-table th,.report-table td{padding:.7rem;border-bottom:1px solid var(--line);vertical-align:top;font-size:.9rem}.report-table th{color:var(--muted);background:#f4f8f9}@media(max-width:700px){.report-filters,.report-grid{grid-template-columns:1fr 1fr}.report-filters{gap:.6rem}.report-card{padding:1rem}}@media(max-width:480px){.report-grid{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -55,7 +56,13 @@ body.staff-mode main>nav{display:none}
 </section>
 <section id="queue" class="card" hidden><h2 id="queue-title">Acesso da gráfica</h2><p id="login-intro" class="muted">Entre com seu usuário e senha para acessar os pedidos e a fila de produção.</p><form id="staff-access" class="grid"><label>Usuário<input id="staff-login" required maxlength="80" autocomplete="username" placeholder="Seu usuário"></label><label>Senha<input id="staff-password" type="password" required maxlength="200" autocomplete="current-password"></label><div class="actions"><button class="primary" type="submit">Entrar</button></div></form><div id="staff-workspace" hidden><div class="staff-bar"><p id="staff-name"></p><button type="button" id="logout">Sair</button></div><div class="staff-tabs" role="tablist" aria-label="Área da gráfica"><button type="button" id="tab-requests" role="tab" aria-selected="true" aria-controls="staff-requests">Solicitações</button><button type="button" id="tab-settings" role="tab" aria-selected="false" aria-controls="staff-settings">Ajustes</button><button type="button" id="tab-reports" role="tab" aria-selected="false" aria-controls="staff-reports" hidden>Relatórios</button></div><div id="staff-requests" role="tabpanel" aria-labelledby="tab-requests"><div id="metrics" class="metrics"></div><div class="actions"><button type="button" id="refresh">Atualizar fila</button></div><div class="grid"><label>Buscar por setor, impresso ou protocolo<input id="search"></label><label>Etapa<select id="filter"><option value="">Todas as etapas</option></select></label></div><p class="muted" id="count" aria-live="polite"></p><div id="orders" class="orders"></div></div>
 <div id="staff-settings" role="tabpanel" aria-labelledby="tab-settings" hidden><div class="team-panel"><h3>Adicionar impresso ao catálogo</h3><form id="add-material" class="grid"><label>Nome do impresso<input name="name" required maxlength="160"></label><div class="actions"><button class="primary">Adicionar impresso</button></div></form></div>
-<div id="user-panel" class="team-panel" hidden><h3>Cadastrar integrante da equipe</h3><form id="add-user" class="grid"><label>Nome completo<input name="name" required maxlength="100" autocomplete="off"></label><label>Usuário<input name="login" required pattern="[a-zA-Z0-9._-]{3,80}" maxlength="80" autocomplete="off"></label><label>Perfil<select name="role"><option value="equipe">Equipe da gráfica</option><option value="admin">Administrador</option></select></label><label>Senha individual<input name="password" type="password" required minlength="10" maxlength="200" autocomplete="new-password"></label><div class="actions"><button class="primary">Cadastrar integrante</button></div></form></div></div><div id="staff-reports" role="tabpanel" aria-labelledby="tab-reports" hidden><div id="report-metrics" class="report-metrics"></div><h3>Solicitações por setor</h3><div id="report-sectors" class="report-sectors"></div></div></div></section>
+<div id="user-panel" class="team-panel" hidden><h3>Cadastrar integrante da equipe</h3><form id="add-user" class="grid"><label>Nome completo<input name="name" required maxlength="100" autocomplete="off"></label><label>Usuário<input name="login" required pattern="[a-zA-Z0-9._-]{3,80}" maxlength="80" autocomplete="off"></label><label>Perfil<select name="role"><option value="equipe">Equipe da gráfica</option><option value="admin">Administrador</option></select></label><label>Senha individual<input name="password" type="password" required minlength="10" maxlength="200" autocomplete="new-password"></label><div class="actions"><button class="primary">Cadastrar integrante</button></div></form></div></div><div id="staff-reports" role="tabpanel" aria-labelledby="tab-reports" hidden>
+<p class="muted">Indicadores dos pedidos registrados neste sistema. O volume de impressos considera as quantidades entregues.</p>
+<div class="report-filters"><label>Mês<select id="report-month"><option value="">Todos</option></select></label><label>Ano<select id="report-year"><option value="">Todos</option></select></label><label>Setor<select id="report-sector"><option value="">Todos</option></select></label><label>Turno<select id="report-shift"><option value="">Todos</option><option>Manhã</option><option>Tarde</option><option>Noite</option></select></label></div>
+<div id="report-metrics" class="report-metrics"></div>
+<div class="report-grid"><section class="report-card"><h3>Quantidade entregue por setor</h3><div id="report-sectors" class="report-bars"></div></section><section class="report-card"><h3>Quantidade entregue por tipo de impresso</h3><div id="report-materials" class="report-bars"></div></section><section class="report-card"><h3>Entregas por turno</h3><div id="report-shifts" class="report-bars"></div></section><section class="report-card"><h3>Quantidade entregue por mês</h3><div id="report-months" class="report-bars"></div></section></div>
+<section class="report-card"><h3>Entregas registradas</h3><div class="report-table-scroll"><table class="report-table"><thead><tr><th>Data e hora</th><th>Setor</th><th>Impresso</th><th>Turno</th><th>Funcionário</th><th>Quantidade</th></tr></thead><tbody id="report-rows"></tbody></table></div></section>
+</div></div></section>
 <p class="foot">Guarde seu protocolo para consultar o pedido. Use este formulário para material gráfico.</p>
 </main>
 <script>
@@ -851,21 +858,73 @@ async function selectStaffTab(tab) {
   $('queue-title').textContent = {requests:'Solicitações',settings:'Ajustes',reports:'Relatórios'}[tab];
   if (tab === 'reports') {
     try {
-      const report = await api('/api/reports', {staff:true});
-      const metrics = [['Pedidos recebidos',report.total],['Urgentes',report.urgent],['Aguardando confirmação',report.pending],['Em produção',report.production],['Prontos',report.ready],['Entregues',report.delivered]];
-      $('report-metrics').replaceChildren(...metrics.map(([label,value]) => {
-        const item = element('div', '', 'report-stat');
-        item.append(element('strong', String(value)), element('span', label));
-        return item;
-      }));
-      $('report-sectors').replaceChildren(...report.bySector.map(([sector,count]) => {
-        const row = element('div', '', 'report-row');
-        row.append(element('span', sector), element('strong', String(count)));
-        return row;
-      }));
+      reportData = await api('/api/reports', {staff:true});
+      prepareReportFilters();
+      renderReport();
     } catch (error) { report(error); }
   }
 }
+let reportData = null;
+const monthNames = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+function deliveryDate(item) {
+  if (!item.time) return null;
+  const parts = new Intl.DateTimeFormat('en-US', {timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hourCycle:'h23'}).formatToParts(new Date(item.time));
+  return Object.fromEntries(parts.map(part => [part.type,part.value]));
+}
+function deliveryShift(parts) {
+  const hour = Number(parts.hour);
+  return hour < 12 ? 'Manhã' : hour < 18 ? 'Tarde' : 'Noite';
+}
+function prepareReportFilters() {
+  $('report-month').replaceChildren(element('option','Todos'));
+  $('report-month').firstChild.value = '';
+  monthNames.forEach((month,index) => {const option=element('option',month);option.value=String(index+1).padStart(2,'0');$('report-month').append(option);});
+  $('report-year').replaceChildren(element('option','Todos'));
+  $('report-year').firstChild.value = '';
+  for (const year of [...new Set(reportData.deliveries.map(item => deliveryDate(item)?.year).filter(Boolean))].sort().reverse()) $('report-year').append(element('option',year));
+  $('report-sector').replaceChildren(element('option','Todos'));
+  $('report-sector').firstChild.value = '';
+  for (const sector of [...new Set(reportData.deliveries.map(item => item.sector))].sort((a,b)=>a.localeCompare(b,'pt-BR'))) $('report-sector').append(element('option',sector));
+}
+function reportBars(id, rows) {
+  const max = Math.max(1,...rows.map(row => row[1]));
+  $(id).replaceChildren(...rows.slice(0,8).map(([label,value]) => {
+    const item = element('div','','report-bar');
+    const caption = element('div','','report-bar-caption');
+    caption.append(element('span',label),element('strong',value.toLocaleString('pt-BR')));
+    const track = element('div','','report-bar-track');
+    const fill = element('div','','report-bar-fill');
+    fill.style.width = (100*value/max)+'%';
+    track.append(fill);item.append(caption,track);return item;
+  }));
+  if (!rows.length) $(id).append(element('p','Sem entregas para os filtros selecionados.','muted'));
+}
+function renderReport() {
+  if (!reportData) return;
+  const selected = reportData.deliveries.map(item => ({...item,parts:deliveryDate(item)})).filter(item => item.parts &&
+    (!$('report-month').value || item.parts.month === $('report-month').value) &&
+    (!$('report-year').value || item.parts.year === $('report-year').value) &&
+    (!$('report-sector').value || item.sector === $('report-sector').value) &&
+    (!$('report-shift').value || deliveryShift(item.parts) === $('report-shift').value));
+  const total = selected.reduce((sum,item) => sum+item.quantity,0);
+  $('report-metrics').replaceChildren(...[['Unidades entregues',total],['Entregas',selected.length],['Setores atendidos',new Set(selected.map(item=>item.sector)).size],['Tipos de impresso',new Set(selected.map(item=>item.material)).size]].map(([label,value])=>{
+    const item=element('div','','report-stat');item.append(element('strong',value.toLocaleString('pt-BR')),element('span',label));return item;
+  }));
+  function grouped(key) {
+    const values=new Map();for(const item of selected)values.set(key(item),(values.get(key(item))||0)+item.quantity);
+    return [...values].sort((a,b)=>b[1]-a[1]);
+  }
+  reportBars('report-sectors',grouped(item=>item.sector));
+  reportBars('report-materials',grouped(item=>item.material));
+  reportBars('report-shifts',grouped(item=>deliveryShift(item.parts)));
+  reportBars('report-months',monthNames.map((name,index)=>[name,selected.filter(item=>Number(item.parts.month)===index+1).reduce((sum,item)=>sum+item.quantity,0)]));
+  $('report-rows').replaceChildren(...selected.sort((a,b)=>b.time-a.time).slice(0,100).map(item=>{
+    const row=element('tr','');
+    for(const value of [stamp(item.time),item.sector,item.material,deliveryShift(item.parts),item.staff||'Não informado',item.quantity.toLocaleString('pt-BR')])row.append(element('td',value));
+    return row;
+  }));
+}
+for(const id of ['report-month','report-year','report-sector','report-shift'])$(id).addEventListener('change',renderReport);
 $('tab-requests').addEventListener('click', () => selectStaffTab('requests'));
 $('tab-settings').addEventListener('click', () => selectStaffTab('settings'));
 $('tab-reports').addEventListener('click', () => selectStaffTab('reports'));
