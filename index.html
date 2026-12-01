@@ -181,6 +181,14 @@ body.login-mode #queue h2{font-size:1.4rem}
 @media (min-width:701px){:root[data-theme=dark] main>nav{background:#161a2e}:root[data-theme=dark] main>nav button[aria-pressed=true]{background:#262b4d;color:#e0e7ff;box-shadow:none}}
 .printed-box{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:.8rem;margin:0;padding:1rem;border:1px solid var(--line);border-radius:12px;background:var(--soft);min-width:0}.printed-box legend{padding:0 .4rem;font-weight:700}.printed-box p{grid-column:1/-1;margin:0;font-size:.86rem}.order-item-line strong.printed-info{display:grid;justify-items:end;text-align:right;flex:none}.order-item-line strong.printed-info span:first-child{font-weight:500;color:var(--muted)}.order-item-line strong.printed-short span:last-child{color:#9a5b0b}
 :root[data-theme=dark] .printed-box,:root[data-theme=dark] .quick-form{border-color:#343a63}:root[data-theme=dark] .order-item-line strong.printed-short span:last-child{color:#fcd34d}
+.alert-strip{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;margin:0 0 1rem;padding:.8rem 1rem;border-radius:14px;background:var(--green-soft);color:var(--green-dark);font-size:.9rem}.alert-strip p{margin:0}.alert-strip .actions{gap:.5rem}
+.new-orders{display:flex;width:100%;align-items:center;justify-content:center;gap:.5rem;margin:0 0 1rem;background:var(--amber-soft);border:1px solid #f5c98a;color:#7a3a05;font-weight:650;animation:chegou 1s ease-in-out 3}
+@keyframes chegou{50%{transform:scale(1.02);box-shadow:0 0 0 6px #f5c98a55}}
+.badge.new{background:var(--amber-soft);color:#7a3a05}.order.is-new{box-shadow:0 0 0 2px #f5c98a,var(--shadow)}
+.tab-count{display:inline-grid;place-items:center;min-width:1.4rem;height:1.4rem;margin-left:.35rem;padding:0 .35rem;border-radius:10rem;background:#d92d20;color:#fff;font-size:.75rem;font-weight:700}
+#alert-status{margin:.3rem 0 0}
+:root[data-theme=dark] .alert-strip{background:#1b2045;color:#c7d2fe}:root[data-theme=dark] .new-orders,:root[data-theme=dark] .badge.new{background:#3a2a12;border-color:#7a5418;color:#fcd9a0}
+@media (prefers-reduced-motion:reduce){.new-orders{animation:none}}
 </style>
 </head>
 <body>
@@ -211,8 +219,8 @@ body.login-mode #queue h2{font-size:1.4rem}
 <p class="muted" id="catalog-count" aria-live="polite"></p>
 <ul id="catalog-list" class="catalog-list"></ul>
 </section>
-<section id="queue" class="card" hidden><h2 id="queue-title">Acesso da gráfica</h2><p id="login-intro" class="muted">Entre com seu usuário e senha para acessar os pedidos e a fila de produção.</p><form id="staff-access" class="grid"><label>Usuário<input id="staff-login" required maxlength="80" autocomplete="username" placeholder="Seu usuário"></label><label>Senha<input id="staff-password" type="password" required maxlength="200" autocomplete="current-password"></label><div class="actions"><button class="primary" type="submit">Entrar</button></div></form><div id="staff-workspace" hidden><div class="staff-bar"><p id="staff-name"></p><button type="button" id="logout">Sair</button></div><div class="staff-tabs" role="tablist" aria-label="Área da gráfica"><button type="button" id="tab-requests" role="tab" aria-selected="true" aria-controls="staff-requests">Solicitações</button><button type="button" id="tab-settings" role="tab" aria-selected="false" aria-controls="staff-settings">Ajustes</button><button type="button" id="tab-reports" role="tab" aria-selected="false" aria-controls="staff-reports" hidden>Relatórios</button></div><div id="staff-requests" role="tabpanel" aria-labelledby="tab-requests"><div id="metrics" class="metrics"></div><div class="actions"><button type="button" id="refresh">Atualizar fila</button></div><div class="grid"><label>Buscar por setor, impresso ou protocolo<input id="search"></label><label>Etapa<select id="filter"><option value="">Todas as etapas</option></select></label></div><p class="muted" id="count" aria-live="polite"></p><div id="orders" class="orders"></div></div>
-<div id="staff-settings" role="tabpanel" aria-labelledby="tab-settings" hidden><div class="team-panel"><h3>Adicionar impresso ao catálogo</h3><form id="add-material" class="grid"><label>Nome do impresso<input name="name" required maxlength="160"></label><div class="actions"><button class="primary">Adicionar impresso</button></div></form></div>
+<section id="queue" class="card" hidden><h2 id="queue-title">Acesso da gráfica</h2><p id="login-intro" class="muted">Entre com seu usuário e senha para acessar os pedidos e a fila de produção.</p><form id="staff-access" class="grid"><label>Usuário<input id="staff-login" required maxlength="80" autocomplete="username" placeholder="Seu usuário"></label><label>Senha<input id="staff-password" type="password" required maxlength="200" autocomplete="current-password"></label><div class="actions"><button class="primary" type="submit">Entrar</button></div></form><div id="staff-workspace" hidden><div class="staff-bar"><p id="staff-name"></p><button type="button" id="logout">Sair</button></div><div class="staff-tabs" role="tablist" aria-label="Área da gráfica"><button type="button" id="tab-requests" role="tab" aria-selected="true" aria-controls="staff-requests">Solicitações</button><button type="button" id="tab-settings" role="tab" aria-selected="false" aria-controls="staff-settings">Ajustes</button><button type="button" id="tab-reports" role="tab" aria-selected="false" aria-controls="staff-reports" hidden>Relatórios</button></div><div id="staff-requests" role="tabpanel" aria-labelledby="tab-requests"><button type="button" id="new-orders" class="new-orders" hidden></button><div id="alert-offer" class="alert-strip" hidden><p>Quer ser avisado quando chegar um pedido novo?</p><div class="actions"><button type="button" class="primary" id="offer-enable">Ativar avisos</button><button type="button" id="offer-dismiss">Agora não</button></div></div><div id="metrics" class="metrics"></div><div class="actions"><button type="button" id="refresh">Atualizar fila</button></div><div class="grid"><label>Buscar por setor, impresso ou protocolo<input id="search"></label><label>Etapa<select id="filter"><option value="">Todas as etapas</option></select></label></div><p class="muted" id="count" aria-live="polite"></p><div id="orders" class="orders"></div></div>
+<div id="staff-settings" role="tabpanel" aria-labelledby="tab-settings" hidden><div class="team-panel"><h3>Avisos de novos pedidos</h3><p class="muted">Enquanto esta página estiver aberta (mesmo em outra aba), a gráfica confere a fila a cada 30 segundos e avisa quando chega pedido novo.</p><p id="alert-status" aria-live="polite"></p><div class="actions"><button type="button" class="primary" id="enable-alerts">Ativar notificações</button><button type="button" id="test-alert">Testar aviso</button></div><label class="check"><input type="checkbox" id="alert-sound"> Tocar som quando chegar pedido</label></div><div class="team-panel"><h3>Adicionar impresso ao catálogo</h3><form id="add-material" class="grid"><label>Nome do impresso<input name="name" required maxlength="160"></label><div class="actions"><button class="primary">Adicionar impresso</button></div></form></div>
 <div id="user-panel" class="team-panel" hidden><h3>Cadastrar integrante da equipe</h3><form id="add-user" class="grid"><label>Nome completo<input name="name" required maxlength="100" autocomplete="off"></label><label>Usuário<input name="login" required pattern="[a-zA-Z0-9._-]{3,80}" maxlength="80" autocomplete="off"></label><label>Perfil<select name="role"><option value="equipe">Equipe da gráfica</option><option value="admin">Administrador</option></select></label><label>Senha individual<input name="password" type="password" required minlength="10" maxlength="200" autocomplete="new-password"></label><div class="actions"><button class="primary">Cadastrar integrante</button></div></form><h3>Integrantes da equipe</h3><p class="muted">Desative quem saiu da gráfica e troque a senha de quem esqueceu. As duas ações encerram o acesso aberto da pessoa.</p><div id="team-list" class="team-list" aria-live="polite"></div></div></div><div id="staff-reports" role="tabpanel" aria-labelledby="tab-reports" hidden>
 <p class="muted">Indicadores dos pedidos registrados neste sistema. Solicitações e entregas são apresentadas separadamente.</p>
 <div class="report-filters"><label>Mês<select id="report-month"><option value="">Todos</option></select></label><label>Ano<select id="report-year"><option value="">Todos</option></select></label><label>Setor<select id="report-sector"><option value="">Todos</option></select></label><label>Turno<select id="report-shift"><option value="">Todos</option><option>Manhã</option><option>Tarde</option><option>Noite</option></select></label></div>
@@ -738,6 +746,7 @@ async function endSession() {
   }
   authorization = '';
   staffUser = null;
+  stopWatching();
   orders = [];
   $('staff-workspace').hidden = true;
   $('staff-access').hidden = false;
@@ -883,6 +892,10 @@ function orderCard(order, staff) {
   stateBadge.dataset.state = shownState;
   badges.append(stateBadge);
   if (order.urgent) badges.append(element('span', 'Urgente', 'badge urgent'));
+  if (staff && arrivedSerials.has(order.serial) && !order.receivedBy) {
+    badges.prepend(element('span', 'Novo', 'badge new'));
+    card.classList.add('is-new');
+  }
   heading.append(title, badges);
   card.append(heading, progress(shownState));
   const facts = element('div', '', 'order-facts');
@@ -1179,8 +1192,169 @@ async function refreshQueue() {
   const data = await api('/api/queue', {staff:true});
   if (authorization !== credential) return;
   orders = data;
+  lastSerial = Math.max(lastSerial, highestSerial(data));
   queue();
+  clearUnseen();
 }
+// Avisos de novos pedidos: enquanto a área da equipe está aberta, a fila é
+// conferida periodicamente. Pedido novo aparece em destaque, conta no título da
+// aba, toca um som e, se permitido, gera uma notificação do navegador.
+const WATCH_INTERVAL = 30000;
+const baseTitle = document.title;
+let lastSerial = 0, unseen = 0, watchTimer = null, audioContext = null, swRegistration = null;
+const arrivedSerials = new Set();
+function highestSerial(list) { return list.reduce((top, order) => Math.max(top, Number(order.serial) || 0), 0); }
+function readSetting(key, fallback) { try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; } }
+function saveSetting(key, value) { try { localStorage.setItem(key, value); } catch { /* Preferência só nesta visita. */ } }
+function soundOn() { return readSetting('grafica-som', '1') === '1'; }
+function notificationsSupported() { return 'Notification' in window; }
+function busyEditing() {
+  const list = $('orders');
+  return list.contains(document.activeElement) || Boolean(list.querySelector('details[open], .quick-form:not([hidden])'));
+}
+function unlockAudio() {
+  try {
+    audioContext ||= new (window.AudioContext || window.webkitAudioContext)();
+    if (audioContext.state === 'suspended') audioContext.resume();
+  } catch { audioContext = null; }
+}
+function playAlert() {
+  if (!soundOn() || !audioContext) return;
+  try {
+    if (audioContext.state === 'suspended') audioContext.resume();
+    const start = audioContext.currentTime + .05;
+    [[880, 0], [1175, .22], [880, .6], [1175, .82]].forEach(([frequency, offset]) => {
+      const tone = audioContext.createOscillator(), volume = audioContext.createGain();
+      tone.type = 'sine'; tone.frequency.value = frequency;
+      volume.gain.setValueAtTime(0, start + offset);
+      volume.gain.linearRampToValueAtTime(.25, start + offset + .02);
+      volume.gain.exponentialRampToValueAtTime(.001, start + offset + .2);
+      tone.connect(volume).connect(audioContext.destination);
+      tone.start(start + offset); tone.stop(start + offset + .21);
+    });
+  } catch { /* Sem som neste navegador. */ }
+}
+async function registerWorker() {
+  if (swRegistration || !('serviceWorker' in navigator)) return swRegistration;
+  try { swRegistration = await navigator.serviceWorker.register('/sw.js'); } catch { swRegistration = null; }
+  return swRegistration;
+}
+async function systemNotification(title, body) {
+  if (!notificationsSupported() || Notification.permission !== 'granted') return;
+  const options = {body, tag:'grafica-novo-pedido', renotify:true, requireInteraction:true};
+  try {
+    const registration = await registerWorker();
+    if (registration) { await registration.showNotification(title, options); return; }
+  } catch { /* Tenta a notificação simples abaixo. */ }
+  try {
+    const shown = new Notification(title, options);
+    shown.onclick = () => { window.focus(); shown.close(); };
+  } catch { /* Navegador sem notificação de sistema. */ }
+}
+function describe(order) {
+  const items = order.items || [{material:order.material, quantity:order.quantity}];
+  const first = items[0]?.material || 'impresso';
+  return (order.urgent ? 'URGENTE · ' : '') + (order.sector || 'Setor') + ': ' + first + (items.length > 1 ? ' e mais ' + (items.length - 1) : '');
+}
+function updateUnseen() {
+  document.title = unseen ? '(' + unseen + ') Pedido novo · ' + baseTitle : baseTitle;
+  const tab = $('tab-requests');
+  tab.querySelector('.tab-count')?.remove();
+  if (unseen) {
+    const count = element('span', String(unseen), 'tab-count');
+    count.setAttribute('aria-label', unseen + (unseen === 1 ? ' pedido novo' : ' pedidos novos'));
+    tab.append(count);
+  }
+  const banner = $('new-orders');
+  banner.hidden = !unseen;
+  banner.textContent = unseen === 1 ? '🔔 Chegou 1 pedido novo · Ver agora' : '🔔 Chegaram ' + unseen + ' pedidos novos · Ver agora';
+}
+function clearUnseen() { unseen = 0; updateUnseen(); }
+function announce(fresh) {
+  unseen += fresh.length;
+  updateUnseen();
+  playAlert();
+  try { navigator.vibrate?.([250, 120, 250]); } catch { /* Sem vibração. */ }
+  const title = fresh.length === 1 ? 'Novo pedido na gráfica' : fresh.length + ' novos pedidos na gráfica';
+  const body = fresh.slice(0, 3).map(describe).join('\n') + (fresh.length > 3 ? '\n…' : '');
+  if (document.hidden || !document.hasFocus()) systemNotification(title, body);
+}
+async function watchOrders() {
+  if (!authorization) return;
+  const credential = authorization;
+  let data;
+  try { data = await api('/api/queue', {staff:true}); }
+  catch (error) {
+    if (error.status === 401 && authorization === credential) {
+      stopWatching();
+      notice('Sua sessão expirou e os avisos de novos pedidos pararam. Saia e entre novamente.');
+    }
+    return;
+  }
+  if (authorization !== credential) return;
+  const fresh = data.filter(order => order.serial > lastSerial && !order.receivedBy && order.state !== 'Entregue');
+  lastSerial = Math.max(lastSerial, highestSerial(data));
+  for (const order of fresh) arrivedSerials.add(order.serial);
+  // Não redesenha a lista enquanto alguém preenche um formulário de um pedido.
+  if (!busyEditing() && JSON.stringify(data) !== JSON.stringify(orders)) { orders = data; queue(); }
+  if (fresh.length) announce(fresh);
+}
+function startWatching() {
+  stopWatching();
+  lastSerial = highestSerial(orders);
+  watchTimer = setInterval(watchOrders, WATCH_INTERVAL);
+  if (notificationsSupported() && Notification.permission === 'granted') registerWorker();
+  renderAlertSettings();
+}
+function stopWatching() {
+  clearInterval(watchTimer);
+  watchTimer = null;
+  lastSerial = 0;
+  arrivedSerials.clear();
+  clearUnseen();
+}
+function renderAlertSettings() {
+  const supported = notificationsSupported();
+  const permission = supported ? Notification.permission : 'unsupported';
+  $('alert-sound').checked = soundOn();
+  $('enable-alerts').hidden = permission !== 'default';
+  $('alert-status').textContent = {
+    granted: 'Notificações ativadas neste aparelho. Você será avisado mesmo com a página em segundo plano.',
+    denied: 'As notificações foram bloqueadas neste navegador. Para liberar, toque no cadeado ao lado do endereço do site e permita notificações. O aviso continua aparecendo na tela, no título da aba e com som.',
+    default: 'Notificações ainda não ativadas neste aparelho. Toque em "Ativar notificações" e depois em Permitir.',
+    unsupported: 'Este navegador não mostra notificações do sistema (no iPhone, só funciona com o site adicionado à Tela de Início). Mantenha a página aberta: o aviso aparece na tela, no título da aba e com som.'
+  }[permission];
+  $('alert-offer').hidden = !(supported && permission === 'default' && readSetting('grafica-avisos-oferta', '') !== 'dispensada');
+}
+async function enableAlerts() {
+  unlockAudio();
+  if (notificationsSupported() && Notification.permission === 'default') {
+    try { await Notification.requestPermission(); } catch { /* Navegadores antigos usam callback. */ }
+    if (Notification.permission === 'granted') await registerWorker();
+  }
+  renderAlertSettings();
+  notice(notificationsSupported() && Notification.permission === 'granted'
+    ? 'Avisos ativados. Você será notificado quando chegar pedido novo.'
+    : 'Os avisos aparecerão na tela, no título da aba e com som enquanto a página estiver aberta.');
+}
+$('offer-enable').addEventListener('click', enableAlerts);
+$('offer-dismiss').addEventListener('click', () => { saveSetting('grafica-avisos-oferta', 'dispensada'); renderAlertSettings(); });
+$('enable-alerts').addEventListener('click', enableAlerts);
+$('alert-sound').addEventListener('change', (event) => { saveSetting('grafica-som', event.target.checked ? '1' : '0'); if (event.target.checked) unlockAudio(); });
+$('test-alert').addEventListener('click', () => {
+  unlockAudio();
+  playAlert();
+  try { navigator.vibrate?.([250, 120, 250]); } catch { /* Sem vibração. */ }
+  systemNotification('Teste de aviso da gráfica', 'Assim você será avisado quando chegar um pedido novo.');
+  notice(notificationsSupported() && Notification.permission === 'granted' ? 'Aviso de teste enviado.' : 'Som de teste tocado. Ative as notificações para receber avisos com a página em segundo plano.');
+});
+$('new-orders').addEventListener('click', async () => {
+  selectStaffTab('requests');
+  $('search').value = ''; $('filter').value = '';
+  try { await refreshQueue(); } catch (error) { report(error); }
+  document.querySelector('#orders .order.is-new')?.scrollIntoView({behavior:'smooth', block:'center'});
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden && watchTimer) watchOrders(); });
 $('staff-access').addEventListener('submit', async (event) => {
   event.preventDefault();
   const password = $('staff-password');
@@ -1193,7 +1367,9 @@ $('staff-access').addEventListener('submit', async (event) => {
     $('staff-name').textContent = 'Olá, ' + staffUser.name;
     $('user-panel').hidden = !staffUser.admin;
     $('tab-reports').hidden = !staffUser.admin;
+    unlockAudio();
     await refreshQueue();
+    startWatching();
     $('staff-access').hidden = true;
     $('staff-workspace').hidden = false;
     selectStaffTab('requests');
