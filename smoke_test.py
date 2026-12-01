@@ -104,7 +104,41 @@ with tempfile.TemporaryDirectory() as pasta:
     status, body = call("GET", "/api/reports", staff=True)
     rows = json.loads(body)["requests"]
     assert status == 200 and sum(row["quantity"] for row in rows) == 45
+    admin_auth_reports = auth
+    status, body = call("POST", "/api/login", {"login":"maria", "password":user["password"]})
+    employee_auth = "Bearer " + json.loads(body)["token"]
     auth = employee_auth
+    # Quantidade realmente impressa: a gráfica informa por item, após confirmar o recebimento.
+    multi_order = json.loads(call("POST", "/api/orders", multi)[1])
+    mpath = "/api/orders/" + multi_order["id"] + "/status"
+    base = dict(state="Recebido", version=multi_order["version"])
+    assert call("POST", mpath, {**base, "printedItems": [8, 20]}, True)[0] == 400  # sem recebimento
+    status, body = call("POST", mpath, {**base, "confirm": True, "printedItems": [8, None]}, True)
+    assert status == 200, body
+    multi_order = json.loads(body)
+    assert [i.get("printed") for i in multi_order["items"]] == [8, None]
+    assert "AIH: 8 de 10" in multi_order["history"][-1]["note"]
+    base = dict(state="Recebido", version=multi_order["version"])
+    assert call("POST", mpath, {**base, "printedItems": [11, None]}, True)[0] == 400  # acima do solicitado
+    assert call("POST", mpath, {**base, "printedItems": [8]}, True)[0] == 400  # itens faltando
+    assert call("POST", mpath, {**base, "printedItems": [8, None]}, True)[0] == 400  # nada mudou
+    status, body = call("POST", mpath, {**base, "printedItems": [8, 15]}, True)
+    assert status == 200 and json.loads(body)["items"][1]["printed"] == 15
+    multi_order = json.loads(body)
+    for state in ["Em análise", "Em produção", "Pronto para retirada"]:
+        multi_order = json.loads(call("POST", mpath, dict(state=state, version=multi_order["version"]), True)[1])
+    entrega = dict(state="Entregue", version=multi_order["version"], recipient="Setor")
+    assert call("POST", mpath, {**entrega, "deliveredItems": [10, 15]}, True)[0] == 400  # mais que o impresso
+    status, body = call("POST", mpath, {**entrega, "deliveredItems": [8, 15]}, True)
+    assert status == 200 and json.loads(body)["delivery"]["quantity"] == 23
+    status, body = call("POST", "/api/consult", {"id": multi_order["id"]})
+    assert [i["printed"] for i in json.loads(body)["items"]] == [8, 15]  # o setor vê o impresso
+    auth = admin_auth_reports
+    rows = json.loads(call("GET", "/api/reports", staff=True)[1])["requests"]
+    assert sorted(r["printed"] for r in rows if r["id"] == multi_order["id"]) == [8, 15]
+    assert all(r["printed"] is None for r in rows if r["id"] == code)  # pedidos antigos seguem válidos
+    auth = employee_auth
+    assert call("POST", "/api/logout", {"logout":True}, True)[0] == 200
     assert call("GET", "/api/queue", staff=True)[0] == 401
     # Gestão da equipe: listar, trocar senha, desativar e reativar.
     status, body = call("POST", "/api/login", {"login":"gestora", "password":admin_user["password"]})

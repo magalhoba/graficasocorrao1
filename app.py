@@ -300,16 +300,35 @@ def atualizar(db, protocolo, dados, autor=None):
         pedido["receivedBy"] = autor
         pedido["receivedAt"] = time.time_ns() // 1_000_000
         nota = "Recebimento confirmado pela gráfica. " + nota
-    if etapa == anterior and previsao == pedido["estimate"] and not nota:
+    itens_pedido = pedido.get("items") or [{"material": pedido["material"], "quantity": pedido["quantity"]}]
+    impressos = dados.get("printedItems")
+    mudou_impressao = False
+    if impressos is not None:
+        # Quantidade de fato impressa por item (pode ser menor que a solicitada, ex.: falta de papel).
+        if not pedido.get("receivedBy") and not confirmar:
+            raise Erro("400 Bad Request", "Confirme o recebimento antes de informar a quantidade impressa.")
+        if not isinstance(impressos, list) or len(impressos) != len(itens_pedido) or any(
+                valor is not None and (type(valor) is not int or not 0 <= valor <= item["quantity"])
+                for valor, item in zip(impressos, itens_pedido)):
+            raise Erro("400 Bad Request", "Confira as quantidades impressas.")
+        alteracoes = []
+        for valor, item in zip(impressos, itens_pedido):
+            if valor is not None and valor != item.get("printed"):
+                item["printed"] = valor
+                alteracoes.append(f"{item['material']}: {valor:,} de {item['quantity']:,}".replace(",", "."))
+        if alteracoes:
+            mudou_impressao = True
+            pedido["items"] = itens_pedido
+            nota = " · ".join(filter(None, [nota, "Quantidade impressa: " + "; ".join(alteracoes)]))
+    if etapa == anterior and previsao == pedido["estimate"] and not nota and not mudou_impressao:
         raise Erro("400 Bad Request", "Nenhuma alteração para salvar.")
     if etapa == "Entregue":
-        itens_pedido = pedido.get("items") or [{"material": pedido["material"], "quantity": pedido["quantity"]}]
         itens_entregues = dados.get("deliveredItems")
         if itens_entregues is None and len(itens_pedido) == 1:
             itens_entregues = [dados.get("deliveredQuantity")]
         if not isinstance(itens_entregues, list) or len(itens_entregues) != len(itens_pedido):
             raise Erro("400 Bad Request", "Informe a quantidade entregue de cada impresso.")
-        if any(type(valor) is not int or not 0 <= valor <= item["quantity"] for valor, item in zip(itens_entregues, itens_pedido)) or not any(itens_entregues):
+        if any(type(valor) is not int or not 0 <= valor <= item.get("printed", item["quantity"]) for valor, item in zip(itens_entregues, itens_pedido)) or not any(itens_entregues):
             raise Erro("400 Bad Request", "Confira as quantidades entregues.")
         pedido["delivery"] = {
             "recipient": texto(dados, "recipient", 100, True),
@@ -417,7 +436,8 @@ def api(environ, metodo, caminho):
                 "bySector": sorted([[sector, sum(p.get("sector") == sector for p in pedidos)] for sector in {p.get("sector") for p in pedidos}], key=lambda row: -row[1]),
                 "requests": [
                     {"id": p.get("id"), "sector": p.get("sector", ""), "requester": p.get("requester", ""),
-                     "material": item["material"], "quantity": item["quantity"], "state": p.get("state", ""),
+                     "material": item["material"], "quantity": item["quantity"], "printed": item.get("printed"),
+                     "state": p.get("state", ""),
                      "urgent": p.get("urgent", False), "needed": p.get("needed", ""),
                      "time": p.get("history", [{}])[0].get("time"),
                      "receivedBy": (p.get("receivedBy") or {}).get("name", "")}
