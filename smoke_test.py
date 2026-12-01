@@ -75,7 +75,8 @@ with tempfile.TemporaryDirectory() as pasta:
     assert order["receivedBy"]["login"] == "maria"
     assert order["history"][-1]["actor"]["name"] == "Maria Silva"
     assert call("POST", path, confirmation, True)[0] == 409
-    for state in ["Em análise", "Aguardando ajuste", "Em análise", "Em produção", "Pronto para retirada", "Entregue"]:
+    assert call("POST", path, {"state": "Em análise", "version": order["version"]}, True)[0] == 400  # etapa removida
+    for state in ["Aguardando ajuste", "Em produção", "Pronto para retirada", "Entregue"]:
         payload = dict(state=state, version=order["version"], estimate="2026-12-10",
                        recipient="Teste recebimento", deliveredQuantity=15, note="Teste de fluxo",
                        **({"printedItems": [15]} if state == "Em produção" else {}))
@@ -87,7 +88,7 @@ with tempfile.TemporaryDirectory() as pasta:
     status, body = call("POST", "/api/consult", {"id": code})
     order = json.loads(body)
     assert status == 200 and order["state"] == "Entregue"
-    assert order["delivery"]["quantity"] == 15 and len(order["history"]) == 8
+    assert order["delivery"]["quantity"] == 15 and len(order["history"]) == 6
     status, body = call("POST", "/api/login", {"login":"gestora", "password":admin_user["password"]})
     auth = "Bearer " + json.loads(body)["token"]
     status, body = call("GET", "/api/reports", staff=True)
@@ -113,8 +114,7 @@ with tempfile.TemporaryDirectory() as pasta:
     multi_order = json.loads(call("POST", "/api/orders", multi)[1])
     mpath = "/api/orders/" + multi_order["id"] + "/status"
     multi_order = json.loads(call("POST", mpath, dict(state="Recebido", version=multi_order["version"], confirm=True), True)[1])
-    multi_order = json.loads(call("POST", mpath, dict(state="Em análise", version=multi_order["version"]), True)[1])
-    assert call("POST", mpath, dict(state="Em análise", version=multi_order["version"], printedItems=[8, 20]), True)[0] == 400  # antes da produção
+    assert call("POST", mpath, dict(state="Recebido", version=multi_order["version"], note="x", printedItems=[8, 20]), True)[0] == 400  # antes da produção
     base = dict(state="Em produção", version=multi_order["version"])
     assert call("POST", mpath, base, True)[0] == 400  # produção exige a quantidade
     assert call("POST", mpath, {**base, "printedItems": [8, None]}, True)[0] == 400  # todos os itens
@@ -187,4 +187,18 @@ with tempfile.TemporaryDirectory() as pasta:
         assert call("POST", "/api/login", {"login":f"teste{numero}", "password":"errada"}, ip="10.0.0.9")[0] == 401
     assert call("POST", "/api/login", {"login":"gestora", "password":admin_user["password"]}, ip="10.0.0.9")[0] == 429
     assert call("POST", "/api/login", {"login":"gestora", "password":admin_user["password"]})[0] == 200
+    # Pedido antigo parado em "Em análise" continua avançando para produção.
+    auth = admin_auth
+    resposta = call("POST", "/api/orders", dict(sector="CME", requester="Teste",
+        material="AIH", quantity=5, needed="2026-12-11", urgent=False))
+    assert resposta[0] == 201, resposta
+    antigo = json.loads(resposta[1])
+    apath = "/api/orders/" + antigo["id"] + "/status"
+    antigo = json.loads(call("POST", apath, dict(state="Recebido", version=antigo["version"], confirm=True), True)[1])
+    with app.banco() as db:
+        dados = json.loads(app.executar(db, "SELECT pedido FROM pedidos WHERE protocolo = ?", (antigo["id"],)).fetchone()[0])
+        dados["state"] = "Em análise"
+        app.executar(db, "UPDATE pedidos SET pedido = ? WHERE protocolo = ?", (json.dumps(dados), antigo["id"]))
+    status, body = call("POST", apath, dict(state="Em produção", version=antigo["version"], printedItems=[5]), True)
+    assert status == 200 and json.loads(body)["state"] == "Em produção", body
     print("Criação, consulta, autenticação, conflito, entrega e persistência validados.")
