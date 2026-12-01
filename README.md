@@ -4,7 +4,7 @@ Sistema de solicitações de impressos do Hospital Municipal Djalma Marques. Cad
 
 ## Teste local
 
-É necessário Python 3.11 ou mais recente. Execute a partir da raiz do projeto.
+É necessário Python 3.12 ou mais recente. Execute a partir da raiz do projeto.
 
 No PowerShell:
 
