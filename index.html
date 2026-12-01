@@ -175,6 +175,8 @@ body.login-mode #queue h2{font-size:1.4rem}
 :root[data-theme=dark] .report-bar-track{background:#262b45}:root[data-theme=dark] .report-table th{background:var(--soft);color:var(--muted)}:root[data-theme=dark] .report-table td{border-color:var(--line)}
 :root[data-theme=dark] .team-member{background:var(--soft);border-color:var(--line)}
 @media (min-width:701px){:root[data-theme=dark] main>nav{background:#161a2e}:root[data-theme=dark] main>nav button[aria-pressed=true]{background:#262b4d;color:#e0e7ff;box-shadow:none}}
+.printed-box{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:.8rem;margin:0;padding:1rem;border:1px solid var(--line);border-radius:12px;background:var(--soft);min-width:0}.printed-box legend{padding:0 .4rem;font-weight:700}.printed-box p{grid-column:1/-1;margin:0;font-size:.86rem}.order-item-line strong.printed-info{display:grid;justify-items:end;text-align:right;flex:none}.order-item-line strong.printed-info span:first-child{font-weight:500;color:var(--muted)}.order-item-line strong.printed-short span:last-child{color:#9a5b0b}
+:root[data-theme=dark] .printed-box{border-color:#343a63}:root[data-theme=dark] .order-item-line strong.printed-short span:last-child{color:#fcd34d}
 </style>
 </head>
 <body>
@@ -212,7 +214,7 @@ body.login-mode #queue h2{font-size:1.4rem}
 <div class="report-filters"><label>Mês<select id="report-month"><option value="">Todos</option></select></label><label>Ano<select id="report-year"><option value="">Todos</option></select></label><label>Setor<select id="report-sector"><option value="">Todos</option></select></label><label>Turno<select id="report-shift"><option value="">Todos</option><option>Manhã</option><option>Tarde</option><option>Noite</option></select></label></div>
 <div id="report-metrics" class="report-metrics"></div>
 <div class="report-grid"><section class="report-card"><h3>Quantidade solicitada por setor</h3><div id="report-request-sectors" class="report-bars"></div></section><section class="report-card"><h3>Quantidade solicitada por impresso</h3><div id="report-request-materials" class="report-bars"></div></section><section class="report-card"><h3>Quantidade entregue por setor</h3><div id="report-sectors" class="report-bars"></div></section><section class="report-card"><h3>Quantidade entregue por tipo de impresso</h3><div id="report-materials" class="report-bars"></div></section><section class="report-card"><h3>Entregas por turno</h3><div id="report-shifts" class="report-bars"></div></section><section class="report-card"><h3>Quantidade entregue por mês</h3><div id="report-months" class="report-bars"></div></section></div>
-<section class="report-card"><h3>Solicitações registradas</h3><div class="report-table-scroll"><table class="report-table"><thead><tr><th>Data e hora</th><th>Protocolo</th><th>Setor</th><th>Solicitante</th><th>Impresso</th><th>Quantidade</th><th>Etapa</th><th>Recebido por</th></tr></thead><tbody id="report-request-rows"></tbody></table></div></section><section class="report-card"><h3>Entregas registradas</h3><div class="report-table-scroll"><table class="report-table"><thead><tr><th>Data e hora</th><th>Setor</th><th>Impresso</th><th>Turno</th><th>Funcionário</th><th>Quantidade</th></tr></thead><tbody id="report-rows"></tbody></table></div></section>
+<section class="report-card"><h3>Solicitações registradas</h3><div class="report-table-scroll"><table class="report-table"><thead><tr><th>Data e hora</th><th>Protocolo</th><th>Setor</th><th>Solicitante</th><th>Impresso</th><th>Solicitada</th><th>Impressa</th><th>Etapa</th><th>Recebido por</th></tr></thead><tbody id="report-request-rows"></tbody></table></div></section><section class="report-card"><h3>Entregas registradas</h3><div class="report-table-scroll"><table class="report-table"><thead><tr><th>Data e hora</th><th>Setor</th><th>Impresso</th><th>Turno</th><th>Funcionário</th><th>Quantidade</th></tr></thead><tbody id="report-rows"></tbody></table></div></section>
 </div></div></section>
 <p class="foot">Guarde seu protocolo para consultar o pedido. Use este formulário para material gráfico.</p>
 </main>
@@ -892,7 +894,14 @@ function orderCard(order, staff) {
   itemList.append(element('h4', 'Impressos deste pedido'));
   for (const item of order.items || [{material:order.material,quantity:order.quantity}]) {
     const line = element('div', '', 'order-item-line');
-    line.append(element('span', item.material), element('strong', item.quantity.toLocaleString('pt-BR') + ' un.'));
+    const amount = element('strong', item.quantity.toLocaleString('pt-BR') + ' un.');
+    if (Number.isInteger(item.printed)) {
+      const done = ['Pronto para retirada','Entregue'].includes(order.state);
+      amount.replaceChildren(element('span', 'Solicitado ' + item.quantity.toLocaleString('pt-BR') + ' un.'), element('span', (done ? 'Impresso ' : 'Gráfica vai imprimir ') + item.printed.toLocaleString('pt-BR') + ' un.'));
+      amount.classList.add('printed-info');
+      if (item.printed < item.quantity) amount.classList.add('printed-short');
+    }
+    line.append(element('span', item.material), amount);
     itemList.append(line);
   }
   card.append(itemList);
@@ -965,16 +974,35 @@ function editor(order) {
   const recipient = element('input', '');
   recipient.maxLength = 100;
   const deliveryItems = order.items || [{material:order.material,quantity:order.quantity}];
+  // Ao colocar em produção, a gráfica define quantas unidades vai imprimir (igual ou menor que o solicitado).
+  const printedFields = deliveryItems.map(item => {
+    const input = element('input', '');
+    input.type = 'number'; input.min = '0'; input.max = String(item.quantity); input.step = '1';
+    input.placeholder = 'Solicitado: ' + item.quantity.toLocaleString('pt-BR');
+    input.value = String(Number.isInteger(item.printed) ? item.printed : item.quantity);
+    input.defaultValue = input.value;
+    return field('Vai imprimir · ' + item.material + ' (solicitado ' + item.quantity.toLocaleString('pt-BR') + ')', input);
+  });
+  const printedBox = element('fieldset', '', 'printed-box wide');
+  printedBox.append(element('legend', 'Quantidade que a gráfica vai imprimir'), element('p', 'Já vem com a quantidade solicitada. Diminua se não for possível imprimir tudo (por exemplo, por falta de papel). O setor verá solicitado × impresso.', 'muted'), ...printedFields);
   const deliveryFields = deliveryItems.map(item => {
     const input = element('input', '');
-    input.type = 'number'; input.min = '0'; input.max = String(item.quantity);
-    input.value = String(item.quantity); input.required = true;
+    const limit = Number.isInteger(item.printed) ? item.printed : item.quantity;
+    input.type = 'number'; input.min = '0'; input.max = String(limit);
+    input.value = String(limit); input.required = true;
     return field('Entregue · ' + item.material, input);
   });
+  // Ao informar a quantidade impressa, a entrega passa a ter esse limite.
+  printedFields.forEach((label, index) => label.querySelector('input').addEventListener('input', event => {
+    const value = event.target.value === '' ? deliveryItems[index].quantity : Number(event.target.value);
+    const delivered = deliveryFields[index].querySelector('input');
+    delivered.max = String(value);
+    if (Number(delivered.value) > value || delivered.value === delivered.defaultValue) { delivered.value = String(value); delivered.defaultValue = String(value); }
+  }));
   const recipientLabel = field('Recebido por', recipient);
   const noteLabel = field('Observação para o setor', note);
   noteLabel.className = 'wide';
-  form.append(field('Etapa', state),field('Previsão de atendimento',estimate),noteLabel,recipientLabel,...deliveryFields);
+  form.append(field('Etapa', state),field('Previsão de atendimento',estimate),printedBox,noteLabel,recipientLabel,...deliveryFields);
   const save = element('button', 'Salvar atualização', 'primary');
   save.type='submit';
   const actions = element('div', '', 'actions wide');
@@ -985,6 +1013,10 @@ function editor(order) {
     recipientLabel.hidden = !delivering;
     for (const item of deliveryFields) item.hidden = !delivering;
     recipient.required = delivering;
+    // O bloco aparece ao colocar em produção e continua editável até a entrega.
+    const producing = ['Em produção','Pronto para retirada','Entregue'].includes(state.value);
+    printedBox.hidden = !producing;
+    for (const label of printedFields) label.querySelector('input').required = producing;
     note.required = state.value === 'Aguardando ajuste' && state.value !== order.state;
   }
   state.addEventListener('change', toggleFields);
@@ -995,12 +1027,18 @@ function editor(order) {
       notice('Preencha os campos obrigatórios da atualização.');
       return;
     }
+    const printedItems = printedBox.hidden ? null : printedFields.map(label => Number(label.querySelector('input').value === '' ? NaN : label.querySelector('input').value));
+    if (printedItems && printedItems.some((value, index) => !Number.isInteger(value) || value < 0 || value > deliveryItems[index].quantity)) {
+      notice('Informe quanto vai imprimir de cada impresso: de 0 até a quantidade solicitada.');
+      return;
+    }
     save.disabled = true;
     try {
       const changed = await api('/api/orders/' + order.id + '/status', {
         staff:true,
         data:{state:state.value, estimate:estimate.value, note:note.value.trim(),
-          recipient:recipient.value.trim(), deliveredItems:deliveryFields.map(item => Number(item.querySelector("input").value)), version:order.version}
+          recipient:recipient.value.trim(), deliveredItems:deliveryFields.map(item => Number(item.querySelector("input").value)),
+          printedItems, version:order.version}
       });
       orders = orders.map((item) => item.id === changed.id ? changed : item);
       queue();
@@ -1146,8 +1184,10 @@ function renderReport() {
     (!$('report-shift').value || deliveryShift(item.parts) === $('report-shift').value));
   const total = selected.reduce((sum,item) => sum+item.quantity,0);
   const requestedTotal = requests.reduce((sum,item) => sum+item.quantity,0);
+  // Soma o que a gráfica definiu imprimir ao colocar cada pedido em produção.
+  const printedTotal = requests.reduce((sum,item) => sum+(Number.isInteger(item.printed)?item.printed:0),0);
   const requestCount = new Set(requests.map(item=>item.id)).size;
-  $('report-metrics').replaceChildren(...[['Pedidos',requestCount],['Unidades solicitadas',requestedTotal],['Unidades entregues',total],['Pedidos urgentes',new Set(requests.filter(item=>item.urgent).map(item=>item.id)).size],['Aguardando recebimento',new Set(requests.filter(item=>!item.receivedBy).map(item=>item.id)).size],['Entregas',new Set(selected.map(item=>item.id)).size]].map(([label,value])=>{
+  $('report-metrics').replaceChildren(...[['Pedidos',requestCount],['Unidades solicitadas',requestedTotal],['Unidades a imprimir/impressas',printedTotal],['Unidades entregues',total],['Pedidos urgentes',new Set(requests.filter(item=>item.urgent).map(item=>item.id)).size],['Aguardando recebimento',new Set(requests.filter(item=>!item.receivedBy).map(item=>item.id)).size],['Entregas',new Set(selected.map(item=>item.id)).size]].map(([label,value])=>{
     const item=element('div','','report-stat');item.append(element('strong',value.toLocaleString('pt-BR')),element('span',label));return item;
   }));
   function grouped(items,key) {
@@ -1162,7 +1202,7 @@ function renderReport() {
   reportBars('report-months',monthNames.map((name,index)=>[name,selected.filter(item=>Number(item.parts.month)===index+1).reduce((sum,item)=>sum+item.quantity,0)]));
   $('report-request-rows').replaceChildren(...requests.sort((a,b)=>b.time-a.time).slice(0,100).map(item=>{
     const row=element('tr','');
-    for(const value of [stamp(item.time),item.id,item.sector,item.requester,item.material,item.quantity.toLocaleString('pt-BR'),item.state==='Recebido'&&!item.receivedBy?'Enviado':item.state,item.receivedBy||'Aguardando'])row.append(element('td',value));
+    for(const value of [stamp(item.time),item.id,item.sector,item.requester,item.material,item.quantity.toLocaleString('pt-BR'),Number.isInteger(item.printed)?item.printed.toLocaleString('pt-BR'):'—',item.state==='Recebido'&&!item.receivedBy?'Enviado':item.state,item.receivedBy||'Aguardando'])row.append(element('td',value));
     return row;
   }));
   $('report-rows').replaceChildren(...selected.sort((a,b)=>b.time-a.time).slice(0,100).map(item=>{
