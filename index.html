@@ -23,6 +23,7 @@ body.staff-mode main>nav{display:none}
 .staff-bar{display:flex;align-items:center;justify-content:space-between;gap:1rem}.staff-bar p{margin:0}.staff-tabs{display:flex;gap:.5rem;border-bottom:1px solid var(--line);margin:1.25rem 0 1.5rem}.staff-tabs button{border:0;border-radius:10px 10px 0 0;background:transparent;color:var(--muted);padding:.8rem 1.2rem}.staff-tabs button[aria-selected=true]{color:var(--green);background:#eaf5f6;box-shadow:inset 0 -3px var(--green)}#staff-settings .team-panel:first-child{border-top:0;padding-top:0;margin-top:0}@media(max-width:700px){.staff-tabs button{flex:1}}
 .report-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.8rem;margin-bottom:1.5rem}.report-stat{display:grid;gap:.25rem;padding:1rem;background:#eaf5f6;border-radius:12px}.report-stat strong{font-size:1.65rem;color:var(--green)}.report-stat span{color:var(--muted)}.report-row{display:flex;justify-content:space-between;gap:1rem;padding:.65rem .2rem;border-bottom:1px solid var(--line)}.report-row span{overflow-wrap:anywhere}
 .report-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1rem;margin:1.3rem 0}.report-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin:1rem 0}.report-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:1.2rem;min-width:0}.report-card h3{margin-bottom:1rem}.report-bars{display:grid;gap:.85rem}.report-bar-caption{display:flex;justify-content:space-between;gap:.75rem;font-size:.9rem;overflow-wrap:anywhere}.report-bar-caption span{min-width:0}.report-bar-track{height:10px;border-radius:99px;background:#e8f0f3;margin-top:.3rem;overflow:hidden}.report-bar-fill{height:100%;border-radius:99px;background:#087b80}.report-table-scroll{overflow-x:auto}.report-table{width:100%;border-collapse:collapse;min-width:760px;text-align:left}.report-table th,.report-table td{padding:.7rem;border-bottom:1px solid var(--line);vertical-align:top;font-size:.9rem}.report-table th{color:var(--muted);background:#f4f8f9}@media(max-width:700px){.report-filters,.report-grid{grid-template-columns:1fr 1fr}.report-filters{gap:.6rem}.report-card{padding:1rem}}@media(max-width:480px){.report-grid{grid-template-columns:1fr}}
+.items-heading{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:.8rem}.items-heading button{white-space:nowrap}.request-items{display:grid;gap:.7rem}.request-item{display:grid;grid-template-columns:minmax(0,2fr) minmax(110px,1fr) auto;gap:.7rem;align-items:end;padding:.9rem;border:1px solid var(--line);border-radius:12px;background:#f8fbfc}.request-item label{min-width:0}.request-item .remove-item{color:#9b3434}.order-items{padding:1rem;background:#f4f8f9;border-radius:12px}.order-items h4{margin:0 0 .6rem}.order-item-line{display:flex;justify-content:space-between;gap:1rem;padding:.45rem 0;border-top:1px solid var(--line);overflow-wrap:anywhere}.order-item-line span{min-width:0}@media(max-width:700px){.request-item{grid-template-columns:minmax(0,1fr) 120px}.request-item .remove-item{grid-column:1/-1}.items-heading{align-items:flex-start}.items-heading button{font-size:.85rem;padding:.55rem}}@media(max-width:420px){.request-item{grid-template-columns:1fr}.request-item .remove-item{grid-column:auto}}
 </style>
 </head>
 <body>
@@ -37,8 +38,7 @@ body.staff-mode main>nav{display:none}
 <form id="request"><div class="grid">
 <label>Setor<select name="sector" id="sector" required><option value="">Selecione o setor</option></select></label>
 <label>Quem está solicitando<input name="requester" required maxlength="100" placeholder="Nome do solicitante"></label>
-<label class="wide">Nome do impresso<input name="material" id="material" list="materials" required maxlength="160" placeholder="Busque no catálogo ou digite outro impresso"><datalist id="materials"></datalist></label>
-<label>Quantidade<input name="quantity" type="number" required min="1" step="1" max="1000000" placeholder="Ex. 500"></label>
+<div class="wide"><div class="items-heading"><h3>Impressos solicitados</h3><button type="button" id="add-item">Adicionar impresso</button></div><div id="request-items" class="request-items"></div><datalist id="materials"></datalist></div>
 <label>Data em que precisa<input name="needed" type="date" required></label>
 <label class="wide">Especificações<textarea name="specs" maxlength="500" placeholder="Formato, frente e verso, acabamento ou outras orientações"></textarea></label>
 <label class="check wide"><input name="urgent" id="urgent" type="checkbox"> Solicitação urgente</label>
@@ -623,13 +623,40 @@ function renderCatalog() {
     choose.type = 'button';
     choose.addEventListener('click', () => {
       show('new');
-      $('material').value = material;
-      $('material').focus();
+      const first = $('request-items').querySelector('.item-material');
+      const target = first.value ? addItemRow() : first;
+      target.value = material;
+      target.focus();
     });
     row.append(choose);
     return row;
   }));
 }
+function addItemRow() {
+  const row = element('div', '', 'request-item');
+  const material = element('input', '');
+  material.className = 'item-material';
+  material.type = 'text';
+  material.setAttribute('list', 'materials');
+  material.placeholder = 'Nome do impresso';
+  material.maxLength = 160;
+  material.required = true;
+  const quantity = element('input', '');
+  quantity.className = 'item-quantity';
+  quantity.type = 'number';
+  quantity.min = '1'; quantity.max = '1000000'; quantity.step = '1';
+  quantity.placeholder = 'Quantidade'; quantity.required = true;
+  const remove = element('button', 'Remover');
+  remove.type = 'button'; remove.className = 'remove-item';
+  remove.addEventListener('click', () => {if ($('request-items').children.length > 1) row.remove();});
+  row.append(field('Impresso', material), field('Quantidade', quantity), remove);
+  $('request-items').append(row);
+  remove.hidden = $('request-items').children.length === 1;
+  for (const button of $('request-items').querySelectorAll('.remove-item')) button.hidden = $('request-items').children.length === 1;
+  return material;
+}
+$('add-item').addEventListener('click', () => addItemRow().focus());
+addItemRow();
 $('catalog-search').addEventListener('input', renderCatalog);
 $('urgent').addEventListener('change', () => {
   $('reasonLabel').hidden = !$('urgent').checked;
@@ -638,8 +665,9 @@ $('urgent').addEventListener('change', () => {
 $('request').addEventListener('submit', async (event) => {
   event.preventDefault();
   const data = Object.fromEntries(new FormData(event.currentTarget));
-  for (const key of ['sector','requester','material','specs','reason']) data[key] = data[key].trim();
-  if (!data.sector || !data.requester || !data.material || (data.urgent && !data.reason)) {
+  for (const key of ['sector','requester','specs','reason']) data[key] = data[key].trim();
+  data.items = [...$('request-items').children].map(row => ({material:row.querySelector('.item-material').value.trim(),quantity:Number(row.querySelector('.item-quantity').value)}));
+  if (!data.sector || !data.requester || data.items.some(item => !item.material || !Number.isInteger(item.quantity) || item.quantity < 1) || (data.urgent && !data.reason)) {
     notice('Preencha setor, solicitante, impresso e, se houver urgência, a justificativa.');
     return;
   }
@@ -648,8 +676,10 @@ $('request').addEventListener('submit', async (event) => {
   if (submit.disabled) return;
   submit.disabled = true;
   try {
-    const order = await api('/api/orders', {data: {...data, quantity:Number(data.quantity), urgent:Boolean(data.urgent)}});
+    const order = await api('/api/orders', {data: {...data, urgent:Boolean(data.urgent)}});
     form.reset();
+    $('request-items').replaceChildren();
+    addItemRow();
     $('urgent').dispatchEvent(new Event('change'));
     show('track');
     $('protocol').value = order.id;
@@ -670,7 +700,7 @@ function orderCard(order, staff) {
   const card = element('article', '', 'order');
   const heading = element('div', '', 'order-head');
   const title = element('div', '', 'order-title');
-  title.append(element('span', order.id, 'order-protocol'), element('h3', order.material));
+  title.append(element('span', order.id, 'order-protocol'), element('h3', (order.items?.length || 1) + ((order.items?.length || 1) === 1 ? ' impresso solicitado' : ' impressos solicitados')));
   const badges = element('div', '', 'order-badges');
   badges.append(element('span', order.state, 'badge'));
   if (order.urgent) badges.append(element('span', 'Urgente', 'badge urgent'));
@@ -680,12 +710,20 @@ function orderCard(order, staff) {
   facts.append(
     orderField('Setor solicitante', order.sector),
     orderField('Solicitante', order.requester),
-    orderField('Quantidade', order.quantity.toLocaleString('pt-BR') + ' unidades'),
+    orderField('Quantidade total', order.quantity.toLocaleString('pt-BR') + ' unidades'),
     orderField('Pedido enviado em', order.history?.[0]?.time ? stamp(order.history[0].time) : ''),
     orderField('Data necessária', date(order.needed)),
     orderField('Previsão da gráfica', date(order.estimate))
   );
   card.append(facts);
+  const itemList = element('div', '', 'order-items');
+  itemList.append(element('h4', 'Impressos deste pedido'));
+  for (const item of order.items || [{material:order.material,quantity:order.quantity}]) {
+    const line = element('div', '', 'order-item-line');
+    line.append(element('span', item.material), element('strong', item.quantity.toLocaleString('pt-BR') + ' un.'));
+    itemList.append(line);
+  }
+  card.append(itemList);
   if (order.specs || order.reason) {
     const notes = element('div', '', 'order-notes');
     if (order.specs) notes.append(orderField('Especificações', order.specs));
@@ -734,16 +772,17 @@ function editor(order) {
   note.maxLength = 400;
   const recipient = element('input', '');
   recipient.maxLength = 100;
-  const quantity = element('input', '');
-  quantity.type = 'number';
-  quantity.min = '1';
-  quantity.max = String(order.quantity);
-  quantity.value = String(order.quantity);
+  const deliveryItems = order.items || [{material:order.material,quantity:order.quantity}];
+  const deliveryFields = deliveryItems.map(item => {
+    const input = element('input', '');
+    input.type = 'number'; input.min = '0'; input.max = String(item.quantity);
+    input.value = String(item.quantity); input.required = true;
+    return field('Entregue · ' + item.material, input);
+  });
   const recipientLabel = field('Recebido por', recipient);
-  const quantityLabel = field('Quantidade entregue', quantity);
   const noteLabel = field('Observação para o setor', note);
   noteLabel.className = 'wide';
-  form.append(field('Etapa', state),field('Previsão de atendimento',estimate),noteLabel,recipientLabel,quantityLabel);
+  form.append(field('Etapa', state),field('Previsão de atendimento',estimate),noteLabel,recipientLabel,...deliveryFields);
   const save = element('button', 'Salvar atualização', 'primary');
   save.type='submit';
   const actions = element('div', '', 'actions wide');
@@ -751,8 +790,9 @@ function editor(order) {
   form.append(actions);
   function toggleFields() {
     const delivering = state.value === 'Entregue';
-    recipientLabel.hidden = quantityLabel.hidden = !delivering;
-    recipient.required = quantity.required = delivering;
+    recipientLabel.hidden = !delivering;
+    for (const item of deliveryFields) item.hidden = !delivering;
+    recipient.required = delivering;
     note.required = state.value === 'Aguardando ajuste' && state.value !== order.state;
   }
   state.addEventListener('change', toggleFields);
@@ -768,7 +808,7 @@ function editor(order) {
       const changed = await api('/api/orders/' + order.id + '/status', {
         staff:true,
         data:{state:state.value, estimate:estimate.value, note:note.value.trim(),
-          recipient:recipient.value.trim(), deliveredQuantity:Number(quantity.value), version:order.version}
+          recipient:recipient.value.trim(), deliveredItems:deliveryFields.map(item => Number(item.querySelector("input").value)), version:order.version}
       });
       orders = orders.map((item) => item.id === changed.id ? changed : item);
       queue();
@@ -801,7 +841,7 @@ function queue() {
   const phrase = normalizeSearch($('search').value);
   const step = $('filter').value;
   const visible = orders.filter((order) => (!step || step === order.state) &&
-    [order.id,order.sector,order.material].some((value) => normalizeSearch(value).includes(phrase)));
+    [order.id,order.sector,...(order.items || [{material:order.material}]).map(item=>item.material)].some((value) => normalizeSearch(value).includes(phrase)));
   visible.sort((a,b) => Number(b.urgent) - Number(a.urgent) || a.needed.localeCompare(b.needed) || a.serial - b.serial);
   $('count').textContent = visible.length ? visible.length + (visible.length === 1 ? ' pedido exibido' : ' pedidos exibidos') : 'Nenhum pedido nesta fila.';
   $('orders').replaceChildren(...visible.map((order) => orderCard(order, true)));

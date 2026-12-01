@@ -204,11 +204,17 @@ def registrar(db, dados):
     urgente = dados.get("urgent", False)
     if type(urgente) is not bool:
         raise Erro("400 Bad Request", "Urgência inválida.")
+    itens = dados.get("items")
+    if itens is None:
+        itens = [{"material": texto(dados, "material", 160, True), "quantity": quantidade(dados.get("quantity"), 1_000_000)}]
+    if not isinstance(itens, list) or not 1 <= len(itens) <= 20 or any(not isinstance(item, dict) for item in itens):
+        raise Erro("400 Bad Request", "Informe de 1 a 20 impressos.")
+    itens = [{"material": texto(item, "material", 160, True), "quantity": quantidade(item.get("quantity"), 1_000_000)} for item in itens]
     pedido = {
         "id": "GRA-" + secrets.token_hex(8).upper(), "version": 1,
         "sector": texto(dados, "sector", 100, True), "requester": texto(dados, "requester", 100, True),
-        "material": texto(dados, "material", 160, True),
-        "quantity": quantidade(dados.get("quantity"), 1_000_000),
+        "items": itens, "material": itens[0]["material"],
+        "quantity": sum(item["quantity"] for item in itens),
         "needed": data(dados, "needed", True), "specs": texto(dados, "specs", 500),
         "urgent": urgente, "reason": texto(dados, "reason", 400, True) if urgente else "",
         "state": "Recebido", "estimate": "", "history": [evento("Recebido")],
@@ -242,9 +248,17 @@ def atualizar(db, protocolo, dados, autor=None):
     if etapa == anterior and previsao == pedido["estimate"] and not nota:
         raise Erro("400 Bad Request", "Nenhuma alteração para salvar.")
     if etapa == "Entregue":
+        itens_pedido = pedido.get("items") or [{"material": pedido["material"], "quantity": pedido["quantity"]}]
+        itens_entregues = dados.get("deliveredItems")
+        if itens_entregues is None and len(itens_pedido) == 1:
+            itens_entregues = [dados.get("deliveredQuantity")]
+        if not isinstance(itens_entregues, list) or len(itens_entregues) != len(itens_pedido):
+            raise Erro("400 Bad Request", "Informe a quantidade entregue de cada impresso.")
+        if any(type(valor) is not int or not 0 <= valor <= item["quantity"] for valor, item in zip(itens_entregues, itens_pedido)) or not any(itens_entregues):
+            raise Erro("400 Bad Request", "Confira as quantidades entregues.")
         pedido["delivery"] = {
             "recipient": texto(dados, "recipient", 100, True),
-            "quantity": quantidade(dados.get("deliveredQuantity"), pedido["quantity"]),
+            "quantity": sum(itens_entregues), "items": itens_entregues,
         }
     if previsao != pedido["estimate"]:
         texto_previsao = "Previsão: " + ("/".join(reversed(previsao.split("-"))) if previsao else "a definir")
@@ -301,10 +315,11 @@ def api(environ, metodo, caminho):
                 "delivered": sum(p.get("state") == "Entregue" for p in pedidos),
                 "bySector": sorted([[sector, sum(p.get("sector") == sector for p in pedidos)] for sector in {p.get("sector") for p in pedidos}], key=lambda row: -row[1]),
                 "deliveries": [
-                    {"id": p.get("id"), "sector": p.get("sector", ""), "material": p.get("material", ""),
-                     "quantity": p["delivery"]["quantity"], "time": next((e.get("time") for e in reversed(p.get("history", [])) if e.get("state") == "Entregue"), None),
+                    {"id": p.get("id"), "sector": p.get("sector", ""), "material": item["material"],
+                     "quantity": amount, "time": next((e.get("time") for e in reversed(p.get("history", [])) if e.get("state") == "Entregue"), None),
                      "staff": next((e.get("actor", {}).get("name", "") for e in reversed(p.get("history", [])) if e.get("state") == "Entregue" and e.get("actor")), "")}
                     for p in pedidos if p.get("state") == "Entregue" and p.get("delivery")
+                    for item, amount in zip(p.get("items") or [{"material": p.get("material", "")}], p["delivery"].get("items") or [p["delivery"]["quantity"]]) if amount
                 ],
             }
         if metodo == "GET" and caminho == "/api/catalog":

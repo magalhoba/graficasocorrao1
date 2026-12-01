@@ -89,5 +89,11 @@ with tempfile.TemporaryDirectory() as pasta:
     assert status == 200 and json.loads(body)["deliveries"][0]["quantity"] == 15
     auth = employee_auth
     assert call("POST", "/api/logout", {"logout":True}, True)[0] == 200
+    multi = dict(sector="CME", requester="Teste", items=[
+        {"material":"AIH", "quantity":10}, {"material":"RECEITUÁRIO", "quantity":20}],
+        needed="2026-12-11", urgent=False)
+    status, body = call("POST", "/api/orders", multi)
+    assert status == 201 and json.loads(body)["quantity"] == 30
+    assert len(json.loads(body)["items"]) == 2
     assert call("GET", "/api/queue", staff=True)[0] == 401
     print("Criação, consulta, autenticação, conflito, entrega e persistência validados.")
