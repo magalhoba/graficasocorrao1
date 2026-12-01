@@ -19,6 +19,7 @@ main{max-width:1200px;padding-top:2.8rem}h1{letter-spacing:-.045em;font-weight:7
 @media(max-width:700px){main{padding:1.5rem 1rem 3rem}.demo{display:inline-flex;align-items:center;margin-left:auto;font-size:.8rem;padding:.4rem .55rem;min-height:40px;white-space:nowrap}header{padding:1rem}.bar{gap:.45rem}.brand{font-size:.85rem}.sub{font-size:.7rem}nav{width:100%;display:grid;grid-template-columns:1fr 1fr}nav button{padding:.7rem .4rem;font-size:.9rem}.card{padding:1.2rem;border-radius:16px}.layout{gap:1rem}.side{padding:1.2rem}.grid{gap:1rem}.actions button,#request>button{flex:1;width:100%}.order-head{align-items:flex-start}.order{padding:1rem}.metrics{gap:.5rem}.metrics span{flex:1;min-width:100px}h1{font-size:2.2rem}}
 body.login-mode main>h1,body.login-mode main>.intro,body.login-mode main>nav,body.login-mode main>.foot{display:none}body.login-mode #queue{max-width:480px;margin:3.5rem auto;padding:2rem}body.login-mode #login-intro{margin-top:.55rem}body.login-mode #staff-access .grid{grid-template-columns:1fr}body.login-mode #staff-access button{width:100%}@media(max-width:700px){body.login-mode #queue{margin:1.5rem auto;padding:1.35rem}}
 body.staff-mode main>nav{display:none}
+.order{display:grid;gap:1.1rem}.order-head{align-items:flex-start;gap:1rem;padding-bottom:1rem;border-bottom:1px solid var(--line)}.order-title{min-width:0}.order-protocol{display:block;font-size:.83rem;font-weight:700;color:var(--green);letter-spacing:.03em;overflow-wrap:anywhere}.order-title h3{margin-top:.3rem;font-size:1.2rem;line-height:1.35}.order-badges{display:flex;gap:.45rem;flex-wrap:wrap}.order-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1.15rem 1.5rem}.order-field{min-width:0;overflow-wrap:anywhere}.order-label{display:block;color:var(--muted);font-size:.83rem;margin-bottom:.18rem}.order-field strong{font-size:.97rem;font-weight:650;line-height:1.4}.order-notes{display:grid;gap:.8rem;padding:1rem;background:#f4f8f9;border-radius:12px}.order-receipt{margin:0!important;padding:.8rem 1rem;border-radius:10px;background:#eaf5f6;color:#155963}.order details{margin-top:0}.order ol{margin-bottom:0}@media(max-width:700px){.order-facts{grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}.order-head{display:grid}.order-title h3{font-size:1.1rem}}@media(max-width:420px){.order-facts{grid-template-columns:1fr 1fr}.order-field strong{font-size:.92rem}}
 </style>
 </head>
 <body>
@@ -651,17 +652,40 @@ $('request').addEventListener('submit', async (event) => {
     submit.disabled = false;
   }
 });
+function orderField(label, value) {
+  const item = element('div', '', 'order-field');
+  item.append(element('span', label, 'order-label'), element('strong', value || 'Não informado'));
+  return item;
+}
 function orderCard(order, staff) {
   const card = element('article', '', 'order');
   const heading = element('div', '', 'order-head');
-  heading.append(element('h3', order.id + ' · ' + order.material), element('span', order.state, 'badge'));
-  if (order.urgent) heading.append(element('span', 'Urgente', 'badge urgent'));
-  card.append(heading, element('p', order.sector + ' · ' + order.requester + ' · ' + order.quantity.toLocaleString('pt-BR') + ' un.'));
-  card.append(element('p', 'Data necessária: ' + date(order.needed) + ' · Previsão da gráfica: ' + date(order.estimate), 'muted'));
-  if (order.specs) card.append(element('p', 'Especificações: ' + order.specs));
-  if (order.reason) card.append(element('p', 'Motivo da urgência: ' + order.reason));
-  if (order.delivery) card.append(element('p', 'Entregue a ' + order.delivery.recipient + ' · ' + order.delivery.quantity + ' un.'));
-  card.append(element('p', order.receivedBy ? 'Recebimento confirmado por ' + order.receivedBy.name + ' · ' + stamp(order.receivedAt) : 'Aguardando confirmação de recebimento pela gráfica.', 'muted'));
+  const title = element('div', '', 'order-title');
+  title.append(element('span', order.id, 'order-protocol'), element('h3', order.material));
+  const badges = element('div', '', 'order-badges');
+  badges.append(element('span', order.state, 'badge'));
+  if (order.urgent) badges.append(element('span', 'Urgente', 'badge urgent'));
+  heading.append(title, badges);
+  card.append(heading);
+  const facts = element('div', '', 'order-facts');
+  facts.append(
+    orderField('Setor solicitante', order.sector),
+    orderField('Solicitante', order.requester),
+    orderField('Quantidade', order.quantity.toLocaleString('pt-BR') + ' unidades'),
+    orderField('Pedido enviado em', order.history?.[0]?.time ? stamp(order.history[0].time) : ''),
+    orderField('Data necessária', date(order.needed)),
+    orderField('Previsão da gráfica', date(order.estimate))
+  );
+  card.append(facts);
+  if (order.specs || order.reason) {
+    const notes = element('div', '', 'order-notes');
+    if (order.specs) notes.append(orderField('Especificações', order.specs));
+    if (order.reason) notes.append(orderField('Justificativa da urgência', order.reason));
+    card.append(notes);
+  }
+  if (order.delivery) card.append(orderField('Entrega', order.delivery.quantity + ' unidades para ' + order.delivery.recipient));
+  const receipt = element('p', order.receivedBy ? 'Recebido pela gráfica por ' + order.receivedBy.name + ' em ' + stamp(order.receivedAt) : 'Aguardando confirmação de recebimento pela gráfica.', 'order-receipt');
+  card.append(receipt);
   const history = element('details', '');
   const list = element('ol', '');
   for (const event of order.history) list.append(element('li', event.state + ' · ' + stamp(event.time) + (event.actor ? ' · ' + event.actor.name : '') + (event.note ? ' · ' + event.note : '')));
