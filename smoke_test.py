@@ -14,12 +14,12 @@ with tempfile.TemporaryDirectory() as pasta:
     os.environ["GRAFICA_SENHA_EQUIPE"] = "teste-local"
     auth = ""
 
-    def call(method, path, data=None, staff=False):
+    def call(method, path, data=None, staff=False, ip="10.0.0.1"):
         raw = json.dumps(data).encode() if data else b""
         env = {}
         setup_testing_defaults(env)
         env.update(REQUEST_METHOD=method, PATH_INFO=path, CONTENT_TYPE="application/json",
-                   CONTENT_LENGTH=str(len(raw)), **{"wsgi.input": BytesIO(raw)})
+                   CONTENT_LENGTH=str(len(raw)), REMOTE_ADDR=ip, **{"wsgi.input": BytesIO(raw)})
         if staff:
             env["HTTP_AUTHORIZATION"] = auth
         status = []
@@ -33,9 +33,13 @@ with tempfile.TemporaryDirectory() as pasta:
     user = {"login":"maria", "name":"Maria Silva", "password":"senha-individual-123"}
     assert call("POST", "/api/users", user, True)[0] == 201
     assert call("POST", "/api/users", user, True)[0] == 409
-    admin_user = {"login":"gestora", "name":"Gestora", "password":"senha-admin-123", "role":"admin"}
-    assert call("POST", "/api/users", admin_user, True)[0] == 201
     assert call("GET", "/api/reports", staff=True)[0] == 200
+    admin_user = {"login":"gestora", "name":"Gestora", "password":"senha-admin-123", "role":"admin"}
+    status, body = call("POST", "/api/users", admin_user, True)
+    assert status == 201 and json.loads(body)["initialAccessClosed"] is True
+    # Com um administrador individual ativo, a senha geral deixa de valer.
+    assert call("GET", "/api/reports", staff=True)[0] == 401
+    assert call("POST", "/api/login", {"login":"administrador", "password":"teste-local"})[0] == 403
     status, body = call("POST", "/api/login", {"login":"maria", "password":user["password"]})
     assert status == 200
     auth = "Bearer " + json.loads(body)["token"]
@@ -102,4 +106,47 @@ with tempfile.TemporaryDirectory() as pasta:
     assert status == 200 and sum(row["quantity"] for row in rows) == 45
     auth = employee_auth
     assert call("GET", "/api/queue", staff=True)[0] == 401
+    # Gestão da equipe: listar, trocar senha, desativar e reativar.
+    status, body = call("POST", "/api/login", {"login":"gestora", "password":admin_user["password"]})
+    auth = "Bearer " + json.loads(body)["token"]
+    status, body = call("GET", "/api/users", staff=True)
+    assert status == 200 and {u["login"] for u in json.loads(body)} == {"maria", "gestora"}
+    status, body = call("POST", "/api/login", {"login":"maria", "password":user["password"]})
+    maria_auth = "Bearer " + json.loads(body)["token"]
+    assert call("POST", "/api/users/maria", {"password":"curta"}, True)[0] == 400
+    assert call("POST", "/api/users/maria", {"password":"nova-senha-maria-1"}, True)[0] == 200
+    auth, admin_auth = maria_auth, auth
+    assert call("GET", "/api/queue", staff=True)[0] == 401  # sessão encerrada pela troca de senha
+    assert call("GET", "/api/users", staff=True)[0] == 401
+    assert call("POST", "/api/login", {"login":"maria", "password":user["password"]})[0] == 401
+    status, body = call("POST", "/api/login", {"login":"maria", "password":"nova-senha-maria-1"})
+    assert status == 200
+    maria_auth = "Bearer " + json.loads(body)["token"]
+    auth = maria_auth
+    assert call("GET", "/api/users", staff=True)[0] == 403
+    assert call("POST", "/api/users/gestora", {"active":False}, True)[0] == 403
+    auth = admin_auth
+    assert call("POST", "/api/users/gestora", {"active":False}, True)[0] == 400
+    assert call("POST", "/api/users/ninguem", {"active":False}, True)[0] == 404
+    status, body = call("POST", "/api/users/maria", {"active":False}, True)
+    assert status == 200 and json.loads(body)["active"] is False
+    auth = maria_auth
+    assert call("GET", "/api/queue", staff=True)[0] == 401
+    assert call("POST", "/api/login", {"login":"maria", "password":"nova-senha-maria-1"})[0] == 403
+    auth = admin_auth
+    assert call("POST", "/api/users/maria", {"active":True}, True)[0] == 200
+    assert call("POST", "/api/login", {"login":"maria", "password":"nova-senha-maria-1"})[0] == 200
+    # Limite de tentativas: 5 erros bloqueiam o usuário, mesmo com a senha certa depois.
+    for _ in range(5):
+        assert call("POST", "/api/login", {"login":"maria", "password":"errada"})[0] == 401
+    assert call("POST", "/api/login", {"login":"maria", "password":"nova-senha-maria-1"})[0] == 429
+    assert call("POST", "/api/login", {"login":"gestora", "password":admin_user["password"]})[0] == 200
+    # Reativar pelo administrador libera o bloqueio.
+    assert call("POST", "/api/users/maria", {"active":True}, True)[0] == 200
+    assert call("POST", "/api/login", {"login":"maria", "password":"nova-senha-maria-1"})[0] == 200
+    # Bloqueio por endereço após 20 erros com usuários diferentes.
+    for numero in range(20):
+        assert call("POST", "/api/login", {"login":f"teste{numero}", "password":"errada"}, ip="10.0.0.9")[0] == 401
+    assert call("POST", "/api/login", {"login":"gestora", "password":admin_user["password"]}, ip="10.0.0.9")[0] == 429
+    assert call("POST", "/api/login", {"login":"gestora", "password":admin_user["password"]})[0] == 200
     print("Criação, consulta, autenticação, conflito, entrega e persistência validados.")
