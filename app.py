@@ -207,6 +207,9 @@ def api(environ, metodo, caminho):
     if (metodo == "GET" and caminho == "/api/queue") or (metodo == "POST" and correspondencia):
         equipe(environ)
     with banco() as db:
+        if metodo == "GET" and caminho == "/api/health":
+            db.execute("SELECT 1").fetchone()
+            return "200 OK", {"status": "ok"}
         if metodo == "POST" and caminho == "/api/orders":
             return "201 Created", registrar(db, corpo(environ))
         if metodo == "POST" and caminho == "/api/consult":
