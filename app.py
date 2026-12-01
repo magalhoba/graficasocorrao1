@@ -19,10 +19,12 @@ ROOT = Path(__file__).resolve().parent
 DB_PATH = Path(os.environ.get("GRAFICA_DB", ROOT / "dados" / "grafica.sqlite3"))
 _schema_lock = Lock()
 _schema_ready = False
+# "Em análise" saiu do fluxo: o pedido recebido vai direto para produção.
+# A etapa continua aceita só para pedidos antigos que já estavam nela.
 TRANSICOES = {
-    "Recebido": ["Em análise"],
+    "Recebido": ["Em produção", "Aguardando ajuste"],
     "Em análise": ["Aguardando ajuste", "Em produção"],
-    "Aguardando ajuste": ["Em análise"],
+    "Aguardando ajuste": ["Em produção"],
     "Em produção": ["Aguardando ajuste", "Pronto para retirada"],
     "Pronto para retirada": ["Entregue"],
     "Entregue": [],
