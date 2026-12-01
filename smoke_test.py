@@ -77,7 +77,8 @@ with tempfile.TemporaryDirectory() as pasta:
     assert call("POST", path, confirmation, True)[0] == 409
     for state in ["Em análise", "Aguardando ajuste", "Em análise", "Em produção", "Pronto para retirada", "Entregue"]:
         payload = dict(state=state, version=order["version"], estimate="2026-12-10",
-                       recipient="Teste recebimento", deliveredQuantity=15, note="Teste de fluxo")
+                       recipient="Teste recebimento", deliveredQuantity=15, note="Teste de fluxo",
+                       **({"printedItems": [15]} if state == "Em produção" else {}))
         status, body = call("POST", path, payload, True)
         assert status == 200, (status, body)
         order = json.loads(body)
@@ -108,25 +109,28 @@ with tempfile.TemporaryDirectory() as pasta:
     status, body = call("POST", "/api/login", {"login":"maria", "password":user["password"]})
     employee_auth = "Bearer " + json.loads(body)["token"]
     auth = employee_auth
-    # Quantidade realmente impressa: a gráfica informa por item, após confirmar o recebimento.
+    # Quantidade a imprimir: a gráfica define por item ao colocar o pedido em produção.
     multi_order = json.loads(call("POST", "/api/orders", multi)[1])
     mpath = "/api/orders/" + multi_order["id"] + "/status"
-    base = dict(state="Recebido", version=multi_order["version"])
-    assert call("POST", mpath, {**base, "printedItems": [8, 20]}, True)[0] == 400  # sem recebimento
-    status, body = call("POST", mpath, {**base, "confirm": True, "printedItems": [8, None]}, True)
+    multi_order = json.loads(call("POST", mpath, dict(state="Recebido", version=multi_order["version"], confirm=True), True)[1])
+    multi_order = json.loads(call("POST", mpath, dict(state="Em análise", version=multi_order["version"]), True)[1])
+    assert call("POST", mpath, dict(state="Em análise", version=multi_order["version"], printedItems=[8, 20]), True)[0] == 400  # antes da produção
+    base = dict(state="Em produção", version=multi_order["version"])
+    assert call("POST", mpath, base, True)[0] == 400  # produção exige a quantidade
+    assert call("POST", mpath, {**base, "printedItems": [8, None]}, True)[0] == 400  # todos os itens
+    assert call("POST", mpath, {**base, "printedItems": [11, 20]}, True)[0] == 400  # acima do solicitado
+    assert call("POST", mpath, {**base, "printedItems": [8]}, True)[0] == 400  # itens faltando
+    status, body = call("POST", mpath, {**base, "printedItems": [8, 20]}, True)
     assert status == 200, body
     multi_order = json.loads(body)
-    assert [i.get("printed") for i in multi_order["items"]] == [8, None]
+    assert [i.get("printed") for i in multi_order["items"]] == [8, 20]
     assert "AIH: 8 de 10" in multi_order["history"][-1]["note"]
-    base = dict(state="Recebido", version=multi_order["version"])
-    assert call("POST", mpath, {**base, "printedItems": [11, None]}, True)[0] == 400  # acima do solicitado
-    assert call("POST", mpath, {**base, "printedItems": [8]}, True)[0] == 400  # itens faltando
-    assert call("POST", mpath, {**base, "printedItems": [8, None]}, True)[0] == 400  # nada mudou
-    status, body = call("POST", mpath, {**base, "printedItems": [8, 15]}, True)
+    base = dict(state="Em produção", version=multi_order["version"])
+    assert call("POST", mpath, {**base, "printedItems": [8, 20]}, True)[0] == 400  # nada mudou
+    status, body = call("POST", mpath, {**base, "printedItems": [8, 15]}, True)  # ajuste durante a produção
     assert status == 200 and json.loads(body)["items"][1]["printed"] == 15
     multi_order = json.loads(body)
-    for state in ["Em análise", "Em produção", "Pronto para retirada"]:
-        multi_order = json.loads(call("POST", mpath, dict(state=state, version=multi_order["version"]), True)[1])
+    multi_order = json.loads(call("POST", mpath, dict(state="Pronto para retirada", version=multi_order["version"]), True)[1])
     entrega = dict(state="Entregue", version=multi_order["version"], recipient="Setor")
     assert call("POST", mpath, {**entrega, "deliveredItems": [10, 15]}, True)[0] == 400  # mais que o impresso
     status, body = call("POST", mpath, {**entrega, "deliveredItems": [8, 15]}, True)
@@ -136,7 +140,7 @@ with tempfile.TemporaryDirectory() as pasta:
     auth = admin_auth_reports
     rows = json.loads(call("GET", "/api/reports", staff=True)[1])["requests"]
     assert sorted(r["printed"] for r in rows if r["id"] == multi_order["id"]) == [8, 15]
-    assert all(r["printed"] is None for r in rows if r["id"] == code)  # pedidos antigos seguem válidos
+    assert all(r["printed"] is None for r in rows if r["id"] not in (code, multi_order["id"]))  # pedidos sem a informação seguem válidos
     auth = employee_auth
     assert call("POST", "/api/logout", {"logout":True}, True)[0] == 200
     assert call("GET", "/api/queue", staff=True)[0] == 401

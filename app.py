@@ -303,14 +303,18 @@ def atualizar(db, protocolo, dados, autor=None):
     itens_pedido = pedido.get("items") or [{"material": pedido["material"], "quantity": pedido["quantity"]}]
     impressos = dados.get("printedItems")
     mudou_impressao = False
+    # Ao colocar em produção, a gráfica define quantas unidades de cada item vai imprimir
+    # (igual ou menor que o solicitado, ex.: falta de papel). Pode ajustar até a entrega.
+    if etapa == "Em produção" and anterior != "Em produção" and (
+            not isinstance(impressos, list) or any(valor is None for valor in impressos)):
+        raise Erro("400 Bad Request", "Informe quantas unidades de cada impresso a gráfica vai imprimir.")
     if impressos is not None:
-        # Quantidade de fato impressa por item (pode ser menor que a solicitada, ex.: falta de papel).
-        if not pedido.get("receivedBy") and not confirmar:
-            raise Erro("400 Bad Request", "Confirme o recebimento antes de informar a quantidade impressa.")
+        if etapa not in ("Em produção", "Pronto para retirada", "Entregue"):
+            raise Erro("400 Bad Request", "A quantidade a imprimir é definida ao colocar o pedido em produção.")
         if not isinstance(impressos, list) or len(impressos) != len(itens_pedido) or any(
                 valor is not None and (type(valor) is not int or not 0 <= valor <= item["quantity"])
                 for valor, item in zip(impressos, itens_pedido)):
-            raise Erro("400 Bad Request", "Confira as quantidades impressas.")
+            raise Erro("400 Bad Request", "A quantidade a imprimir deve ficar entre 0 e a quantidade solicitada.")
         alteracoes = []
         for valor, item in zip(impressos, itens_pedido):
             if valor is not None and valor != item.get("printed"):
@@ -319,7 +323,7 @@ def atualizar(db, protocolo, dados, autor=None):
         if alteracoes:
             mudou_impressao = True
             pedido["items"] = itens_pedido
-            nota = " · ".join(filter(None, [nota, "Quantidade impressa: " + "; ".join(alteracoes)]))
+            nota = " · ".join(filter(None, [nota, "Quantidade a imprimir: " + "; ".join(alteracoes)]))
     if etapa == anterior and previsao == pedido["estimate"] and not nota and not mudou_impressao:
         raise Erro("400 Bad Request", "Nenhuma alteração para salvar.")
     if etapa == "Entregue":
