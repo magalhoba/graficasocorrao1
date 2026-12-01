@@ -25,6 +25,8 @@ Abra http://127.0.0.1:8080. Em **Fila da gráfica**, entre com o usuário `admin
 
 ## Vercel com PostgreSQL
 
+Na Vercel, o `main.py` expõe um app Flask que repassa todas as requisições para `app:application`. O roteamento fica só em `app.py`, então novas rotas funcionam localmente e na Vercel sem outra alteração. Para validar esse caminho, instale o Flask e rode `python3 test_main.py`. O `python3 smoke_test.py` testa `app.py` diretamente.
+
 1. Na Vercel, importe o repositório `magalhoba/graficasocorrao1` da branch `main`, usando a raiz do projeto.
 2. Conecte um banco PostgreSQL ao projeto. Uma opção é a integração Neon na aba **Storage**. Use uma URL de conexão com pool, quando disponível. A aplicação aceita `DATABASE_URL` ou `POSTGRES_URL`.
 3. Defina `GRAFICA_SENHA_EQUIPE` nas variáveis de ambiente do projeto. Essa senha permite o acesso inicial do usuário `administrador`, que cadastra as contas individuais da equipe. Ela deixa de funcionar assim que existir uma conta individual com perfil Administrador ativa.
