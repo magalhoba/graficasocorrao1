@@ -52,3 +52,15 @@ Na fila, a equipe pode adicionar impressos ao catálogo compartilhado. Os impres
 - **Recuperação.** Se todos os administradores perderem o acesso, defina `GRAFICA_LIBERAR_ACESSO_INICIAL=1` no servidor, faça o redeploy, entre como `administrador`, ajuste as contas e remova a variável em seguida.
 - **Limite de tentativas.** Cinco senhas erradas para o mesmo usuário em 15 minutos bloqueiam esse usuário por 15 minutos. Vinte erros vindos do mesmo endereço de rede bloqueiam esse endereço pelo mesmo tempo. Um administrador pode liberar o bloqueio de um integrante clicando em Reativar ou trocando a senha dele.
 - **Gestão da equipe.** Em Ajustes, o administrador vê os integrantes, troca a senha de qualquer um e desativa ou reativa contas. Trocar a senha ou desativar encerra na hora as sessões abertas da pessoa. Ninguém pode desativar a própria conta.
+
+## App instalável e notificações push
+
+O sistema funciona como app (PWA): no Android e no computador aparece a opção **Instalar app**; no iPhone e no iPad, use Compartilhar → **Adicionar à Tela de Início**. O app abre com o ícone do Socorrão I, sem a barra do navegador.
+
+As notificações chegam mesmo com o app ou o navegador fechado (Web Push, gratuito, pelos serviços de push do próprio navegador):
+
+- **Equipe da gráfica:** em Ajustes, toque em **Ativar notificações**. O aparelho passa a receber aviso de cada pedido novo. Contas desativadas deixam de receber. O botão **Desligar avisos neste aparelho** encerra os avisos só naquele aparelho.
+- **Setores:** depois de registrar ou consultar um pedido, toque em **Avisar-me**. O aparelho recebe aviso quando a gráfica confirma o recebimento, muda a etapa, pede ajuste ou altera a previsão. Depois da entrega o protocolo deixa de ser acompanhado.
+- **iPhone e iPad:** as notificações só funcionam com o app adicionado à Tela de Início (iOS 16.4 ou mais recente).
+
+Não é preciso configurar nada na Vercel: o par de chaves VAPID é criado no primeiro uso e guardado no banco (tabela `configuracao`). Opcionalmente, `GRAFICA_VAPID_PRIVADA` fixa a chave e `GRAFICA_VAPID_CONTATO` (por exemplo `mailto:grafica@hospital.gov.br`) define o contato enviado aos serviços de push. `python3 test_push.py` testa a cifragem (exemplo oficial da RFC 8291) e o fluxo completo com um serviço de push simulado.

@@ -1,0 +1,23 @@
+{
+  "id": "/",
+  "name": "Gráfica do Socorrão I",
+  "short_name": "Gráfica",
+  "description": "Pedidos de impressos da gráfica do Hospital Municipal Djalma Marques (Socorrão I).",
+  "lang": "pt-BR",
+  "start_url": "/?origem=app",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#ffffff",
+  "theme_color": "#312e81",
+  "icons": [
+    {"src": "/assets/icone-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "/assets/icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "/assets/icone-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ],
+  "shortcuts": [
+    {"name": "Novo pedido", "url": "/?origem=app", "icons": [{"src": "/assets/icone-96.png", "sizes": "96x96"}]},
+    {"name": "Acompanhar pedido", "url": "/?acompanhar", "icons": [{"src": "/assets/icone-96.png", "sizes": "96x96"}]},
+    {"name": "Fila da gráfica", "url": "/?fila", "icons": [{"src": "/assets/icone-96.png", "sizes": "96x96"}]}
+  ]
+}
