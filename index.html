@@ -126,6 +126,7 @@ body.login-mode #queue h2{font-size:1.4rem}
 .metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:.6rem;margin:0 0 1rem}
 .metrics span{display:grid;gap:.1rem;min-width:0;padding:.8rem;border-radius:14px;background:var(--soft);color:var(--muted);font-size:.78rem;line-height:1.25}
 .metrics strong{font-size:1.6rem;line-height:1.1;color:var(--green-dark)}
+.metric-detail{font-size:.72rem;color:var(--muted)}
 #refresh{min-height:40px;border-radius:999px;font-size:.88rem}
 .team-panel{border-color:var(--line)}
 .report-stat{background:var(--soft);border-radius:14px}.report-card{border-radius:16px;box-shadow:none}
@@ -1207,11 +1208,27 @@ function queue() {
   $('count').textContent = (visible.length ? visible.length + (visible.length === 1 ? ' pedido exibido' : ' pedidos exibidos') : 'Nenhum pedido nesta fila.') +
     (hiddenDelivered ? ' · ' + hiddenDelivered + (hiddenDelivered === 1 ? ' entregue oculto' : ' entregues ocultos') + ' (escolha "Entregue" em Etapa para ver)' : '');
   $('orders').replaceChildren(...visible.map((order) => orderCard(order, true)));
+  renderMetrics(orders);
+}
+// Os três cards somam todos os pedidos em aberto (tudo menos "Entregue"):
+// "Aguardando" reúne Novo pedido, Recebido, Aguardando ajuste e o antigo Em análise,
+// ou seja, tudo o que ainda não entrou em produção.
+function renderMetrics(list) {
+  const open = list.filter(o => o.state !== 'Entregue');
+  const producing = open.filter(o => o.state === 'Em produção').length;
+  const ready = open.filter(o => o.state === 'Pronto para retirada').length;
+  const unreceived = open.filter(o => !o.receivedBy).length;
+  const waiting = open.length - producing - ready;
   $('metrics').replaceChildren(...[
-    [orders.filter(o => !o.receivedBy && o.state !== 'Entregue').length, 'aguardando recebimento'],
-    [orders.filter(o => o.state === 'Em produção').length, 'em produção'],
-    [orders.filter(o => o.state === 'Pronto para retirada').length, 'prontos']
-  ].map(([value, text]) => { const tile = element('span', ''); tile.append(element('strong', String(value)), document.createTextNode(' ' + text)); return tile; }));
+    [waiting, 'aguardando', unreceived ? unreceived + ' sem recebimento' : ''],
+    [producing, 'em produção', ''],
+    [ready, ready === 1 ? 'pronto' : 'prontos', '']
+  ].map(([value, text, detail]) => {
+    const tile = element('span', '');
+    tile.append(element('strong', String(value)), document.createTextNode(' ' + text));
+    if (detail) tile.append(element('small', detail, 'metric-detail'));
+    return tile;
+  }));
 }
 $('search').addEventListener('input', queue);
 $('filter').addEventListener('change', queue);
@@ -1324,6 +1341,8 @@ async function watchOrders() {
   lastSerial = Math.max(lastSerial, highestSerial(data));
   for (const order of fresh) arrivedSerials.add(order.serial);
   // Não redesenha a lista enquanto alguém preenche um formulário de um pedido.
+  // Os contadores acompanham a fila mesmo com um formulário ou histórico aberto.
+  renderMetrics(data);
   if (!busyEditing() && JSON.stringify(data) !== JSON.stringify(orders)) { orders = data; queue(); }
   if (fresh.length) announce(fresh);
 }
