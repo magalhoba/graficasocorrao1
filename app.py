@@ -15,6 +15,8 @@ import sqlite3
 import time
 from wsgiref.simple_server import make_server
 
+import push
+
 ROOT = Path(__file__).resolve().parent
 DB_PATH = Path(os.environ.get("GRAFICA_DB", ROOT / "dados" / "grafica.sqlite3"))
 _schema_lock = Lock()
@@ -114,6 +116,11 @@ def criar_tabelas_equipe(db):
     db.execute("CREATE TABLE IF NOT EXISTS sessoes (token TEXT PRIMARY KEY, login TEXT NOT NULL, expira BIGINT NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS materiais (chave TEXT PRIMARY KEY, nome TEXT NOT NULL, autor TEXT NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS tentativas (chave TEXT PRIMARY KEY, falhas INTEGER NOT NULL, inicio BIGINT NOT NULL, bloqueado_ate BIGINT NOT NULL)")
+    # Notificações push: cada aparelho inscrito (login preenchido = aparelho da equipe)
+    # e os protocolos que ele acompanha.
+    db.execute("CREATE TABLE IF NOT EXISTS configuracao (chave TEXT PRIMARY KEY, valor TEXT NOT NULL)")
+    db.execute("CREATE TABLE IF NOT EXISTS push_inscricoes (endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL, login TEXT, criado BIGINT NOT NULL)")
+    db.execute("CREATE TABLE IF NOT EXISTS push_pedidos (endpoint TEXT NOT NULL, protocolo TEXT NOT NULL, PRIMARY KEY (endpoint, protocolo))")
 
 
 def senha_hash(senha, sal=None):
@@ -351,6 +358,152 @@ def atualizar(db, protocolo, dados, autor=None):
     return {"serial": serial, **pedido}
 
 
+# ---------- Notificações push ----------
+LIMITE_PEDIDOS_POR_APARELHO = 100
+TITULOS_ETAPA = {
+    "Em produção": "Seu pedido está em produção",
+    "Aguardando ajuste": "A gráfica precisa de um ajuste no seu pedido",
+    "Pronto para retirada": "Seu pedido está pronto para retirada",
+    "Entregue": "Seu pedido foi entregue",
+    "Em análise": "Seu pedido está em análise",
+    "Recebido": "Seu pedido voltou para recebido",
+}
+
+
+def chave_vapid(db):
+    """Chave privada VAPID. Gerada e guardada no banco no primeiro uso (nada a configurar)."""
+    if os.environ.get("GRAFICA_VAPID_PRIVADA"):
+        return os.environ["GRAFICA_VAPID_PRIVADA"]
+    linha = executar(db, "SELECT valor FROM configuracao WHERE chave = 'vapid_privada'").fetchone()
+    if linha:
+        return linha[0]
+    try:
+        privada, _ = push.gerar_chaves()
+    except ImportError:
+        raise Erro("503 Service Unavailable", "Notificações push indisponíveis neste servidor.") from None
+    executar(db, "INSERT INTO configuracao(chave, valor) VALUES ('vapid_privada', ?) ON CONFLICT(chave) DO NOTHING", (privada,))
+    return executar(db, "SELECT valor FROM configuracao WHERE chave = 'vapid_privada'").fetchone()[0]
+
+
+def inscricao(dados):
+    """Valida a inscrição enviada pelo navegador (PushSubscription.toJSON())."""
+    bruta = dados.get("subscription")
+    chaves = bruta.get("keys") if isinstance(bruta, dict) else None
+    if not isinstance(chaves, dict) or not push.endereco_valido(bruta.get("endpoint")):
+        raise Erro("400 Bad Request", "Inscrição de notificação inválida.")
+    p256dh, auth = chaves.get("p256dh"), chaves.get("auth")
+    if not all(isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9_-]{16,120}=*", v) for v in (p256dh, auth)):
+        raise Erro("400 Bad Request", "Inscrição de notificação inválida.")
+    return bruta["endpoint"], p256dh, auth
+
+
+def salvar_inscricao(db, dados, login=None):
+    endpoint, p256dh, auth = inscricao(dados)
+    if login:
+        executar(db, """INSERT INTO push_inscricoes(endpoint, p256dh, auth, login, criado) VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth, login = excluded.login""",
+                 (endpoint, p256dh, auth, login, int(time.time())))
+    else:
+        executar(db, """INSERT INTO push_inscricoes(endpoint, p256dh, auth, login, criado) VALUES (?, ?, ?, NULL, ?)
+            ON CONFLICT(endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth""",
+                 (endpoint, p256dh, auth, int(time.time())))
+    return endpoint
+
+
+def situacao_push(db, endpoint):
+    linha = executar(db, "SELECT login FROM push_inscricoes WHERE endpoint = ?", (endpoint,)).fetchone()
+    protocolos = [row[0] for row in executar(db, "SELECT protocolo FROM push_pedidos WHERE endpoint = ? ORDER BY protocolo", (endpoint,))]
+    return {"team": bool(linha and linha[0]), "teamLogin": linha[0] if linha else None, "protocols": protocolos}
+
+
+def resumo_itens(pedido):
+    itens = pedido.get("items") or [{"material": pedido.get("material", "impresso")}]
+    return itens[0]["material"] + (f" e mais {len(itens) - 1}" if len(itens) > 1 else "")
+
+
+def aviso_pedido_novo(db, pedido):
+    """Avisa todos os aparelhos da equipe (contas ativas) sobre o pedido novo."""
+    consulta = """SELECT i.endpoint, i.p256dh, i.auth FROM push_inscricoes i
+        LEFT JOIN usuarios u ON u.login = i.login
+        WHERE i.login IS NOT NULL AND (u.ativo = 1 OR i.login = 'administrador')"""
+    destinos = [dict(zip(("endpoint", "p256dh", "auth"), row)) for row in executar(db, consulta)]
+    if not acesso_inicial_liberado(db):
+        administrador = {row[0] for row in executar(db, "SELECT endpoint FROM push_inscricoes WHERE login = 'administrador'")}
+        destinos = [d for d in destinos if d["endpoint"] not in administrador]
+    mensagem = {
+        "title": ("URGENTE · " if pedido.get("urgent") else "") + "Novo pedido na gráfica",
+        "body": f"{pedido['sector']}: {resumo_itens(pedido)}", "tag": "novo-" + pedido["id"],
+        "url": "/?fila", "kind": "team",
+    }
+    return [(destino, mensagem) for destino in destinos]
+
+
+def aviso_status(db, pedido):
+    """Avisa os aparelhos que acompanham o protocolo sobre a mudança no pedido."""
+    historico = pedido.get("history") or []
+    if len(historico) < 2:
+        return []
+    atual, anterior = historico[-1], historico[-2]
+    nota = atual.get("note") or ""
+    if atual["state"] != anterior["state"]:
+        titulo = TITULOS_ETAPA.get(atual["state"], "Seu pedido mudou de etapa")
+    elif nota.startswith("Recebimento confirmado"):
+        titulo = "A gráfica recebeu seu pedido"
+    elif "Previsão:" in nota:
+        titulo = "A previsão do seu pedido mudou"
+    else:
+        titulo = "A gráfica atualizou seu pedido"
+    detalhe = nota.removeprefix("Recebimento confirmado pela gráfica.").strip()
+    if atual["state"] == "Pronto para retirada" and not detalhe:
+        detalhe = "Já pode retirar o material na gráfica."
+    corpo_aviso = f"{pedido['id']} · {resumo_itens(pedido)}" + (f"\n{detalhe[:160]}" if detalhe else "")
+    mensagem = {"title": titulo, "body": corpo_aviso, "tag": pedido["id"],
+                "url": "/?protocolo=" + pedido["id"], "kind": "order"}
+    consulta = """SELECT i.endpoint, i.p256dh, i.auth FROM push_inscricoes i
+        JOIN push_pedidos p ON p.endpoint = i.endpoint WHERE p.protocolo = ?"""
+    destinos = [dict(zip(("endpoint", "p256dh", "auth"), row)) for row in executar(db, consulta, (pedido["id"],))]
+    if atual["state"] == "Entregue":
+        # Pedido encerrado: depois deste aviso o aparelho deixa de acompanhar o protocolo.
+        executar(db, "DELETE FROM push_pedidos WHERE protocolo = ?", (pedido["id"],))
+    return [(destino, mensagem) for destino in destinos]
+
+
+def assunto_vapid(environ):
+    if os.environ.get("GRAFICA_VAPID_CONTATO"):
+        return os.environ["GRAFICA_VAPID_CONTATO"]
+    esquema = environ.get("HTTP_X_FORWARDED_PROTO", "").split(",")[0].strip() or environ.get("wsgi.url_scheme", "http")
+    host = environ.get("HTTP_X_FORWARDED_HOST") or environ.get("HTTP_HOST", "")
+    if esquema == "https" and re.fullmatch(r"[A-Za-z0-9.-]+(:[0-9]+)?", host) and not host.startswith("localhost"):
+        return f"https://{host}"
+    return "mailto:grafica@example.com"
+
+
+def enviar_avisos(envios, privada, assunto):
+    """Envia os avisos depois que o pedido já foi gravado. Falhas no push não afetam o pedido."""
+    try:
+        expirados = push.enviar_varios(envios, privada, assunto)
+    except Exception:  # noqa: BLE001 - aviso é complementar; o pedido já foi salvo.
+        return
+    if expirados:
+        try:
+            with banco() as db:
+                for endpoint in expirados:
+                    executar(db, "DELETE FROM push_pedidos WHERE endpoint = ?", (endpoint,))
+                    executar(db, "DELETE FROM push_inscricoes WHERE endpoint = ?", (endpoint,))
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def preparar_avisos(db, envios, avisos):
+    """Guarda os avisos para enviar depois do commit. Sem cryptography, o push fica desligado."""
+    if not envios:
+        return
+    try:
+        avisos.append((envios, chave_vapid(db)))
+    except Erro:
+        pass
+
+
 def exigir_admin(environ, db, mensagem="Apenas administradores podem gerenciar a equipe."):
     autor = equipe(environ, db)
     if not autor["admin"]:
@@ -389,6 +542,14 @@ def alterar_usuario(db, autor, login, dados):
 
 
 def api(environ, metodo, caminho):
+    avisos = []
+    resultado = rotas(environ, metodo, caminho, avisos)
+    for envios, privada in avisos:
+        enviar_avisos(envios, privada, assunto_vapid(environ))
+    return resultado
+
+
+def rotas(environ, metodo, caminho, avisos):
     correspondencia = re.fullmatch(r"/api/orders/(GRA-[A-F0-9]{16})/status", caminho)
     conta = re.fullmatch(r"/api/users/([a-z0-9._-]{3,80})", caminho)
     with banco() as db:
@@ -457,6 +618,49 @@ def api(environ, metodo, caminho):
                     for item, amount in zip(p.get("items") or [{"material": p.get("material", "")}], p["delivery"].get("items") or [p["delivery"]["quantity"]]) if amount
                 ],
             }
+        if metodo == "GET" and caminho == "/api/push/key":
+            return "200 OK", {"publicKey": push.chave_publica(chave_vapid(db))}
+        if metodo == "POST" and caminho == "/api/push/team":
+            autor = equipe(environ, db)
+            salvar_inscricao(db, corpo(environ), autor["login"])
+            return "200 OK", {"ok": True}
+        if metodo == "POST" and caminho == "/api/push/test":
+            equipe(environ, db)
+            endpoint = corpo(environ).get("endpoint")
+            linha = executar(db, "SELECT endpoint, p256dh, auth FROM push_inscricoes WHERE endpoint = ?", (endpoint,)).fetchone()
+            if not linha:
+                raise Erro("404 Not Found", "Este aparelho ainda não está inscrito para receber avisos.")
+            mensagem = {"title": "Teste de aviso da gráfica", "body": "Assim você será avisado quando chegar um pedido novo.",
+                        "tag": "teste", "url": "/?fila", "kind": "test"}
+            preparar_avisos(db, [(dict(zip(("endpoint", "p256dh", "auth"), linha)), mensagem)], avisos)
+            return "200 OK", {"ok": True}
+        if metodo == "POST" and caminho == "/api/push/follow":
+            dados = corpo(environ)
+            protocolo = texto(dados, "id", 40, True).upper()
+            pedido = buscar(db, protocolo)
+            if pedido.get("state") == "Entregue":
+                raise Erro("400 Bad Request", "Este pedido já foi entregue.")
+            endpoint = salvar_inscricao(db, dados)
+            total = executar(db, "SELECT COUNT(*) FROM push_pedidos WHERE endpoint = ?", (endpoint,)).fetchone()[0]
+            if total >= LIMITE_PEDIDOS_POR_APARELHO:
+                raise Erro("400 Bad Request", "Este aparelho já acompanha pedidos demais.")
+            executar(db, "INSERT INTO push_pedidos(endpoint, protocolo) VALUES (?, ?) ON CONFLICT DO NOTHING", (endpoint, protocolo))
+            return "200 OK", situacao_push(db, endpoint)
+        if metodo == "POST" and caminho in ("/api/push/status", "/api/push/stop"):
+            # Quem conhece o endereço da inscrição é o próprio aparelho.
+            dados = corpo(environ)
+            endpoint = dados.get("endpoint")
+            if not push.endereco_valido(endpoint):
+                raise Erro("400 Bad Request", "Inscrição de notificação inválida.")
+            if caminho == "/api/push/stop":
+                if dados.get("team") is True:
+                    executar(db, "UPDATE push_inscricoes SET login = NULL WHERE endpoint = ?", (endpoint,))
+                if dados.get("id"):
+                    executar(db, "DELETE FROM push_pedidos WHERE endpoint = ? AND protocolo = ?", (endpoint, texto(dados, "id", 40).upper()))
+                if dados.get("all") is True:
+                    executar(db, "DELETE FROM push_pedidos WHERE endpoint = ?", (endpoint,))
+                    executar(db, "DELETE FROM push_inscricoes WHERE endpoint = ?", (endpoint,))
+            return "200 OK", situacao_push(db, endpoint)
         if metodo == "GET" and caminho == "/api/catalog":
             return "200 OK", [row[0] for row in db.execute("SELECT nome FROM materiais ORDER BY nome")]
         if metodo == "POST" and caminho == "/api/catalog":
@@ -472,7 +676,9 @@ def api(environ, metodo, caminho):
             db.execute("SELECT 1").fetchone()
             return "200 OK", {"status": "ok"}
         if metodo == "POST" and caminho == "/api/orders":
-            return "201 Created", registrar(db, corpo(environ))
+            pedido = registrar(db, corpo(environ))
+            preparar_avisos(db, aviso_pedido_novo(db, pedido), avisos)
+            return "201 Created", pedido
         if metodo == "POST" and caminho == "/api/consult":
             protocolo = texto(corpo(environ), "id", 40, True).upper()
             return "200 OK", buscar(db, protocolo)
@@ -481,13 +687,21 @@ def api(environ, metodo, caminho):
                 "SELECT serial, pedido FROM pedidos ORDER BY serial"
             )]
         if metodo == "POST" and correspondencia:
-            return "200 OK", atualizar(db, correspondencia[1], corpo(environ), autor)
+            pedido = atualizar(db, correspondencia[1], corpo(environ), autor)
+            preparar_avisos(db, aviso_status(db, pedido), avisos)
+            return "200 OK", pedido
     raise Erro("404 Not Found", "Endereço não encontrado.")
 
 
 IMAGENS = {
     "/assets/logo-socorrao-cor.png": "logo-socorrao-cor.png",
     "/assets/logo-socorrao-branca.png": "logo-socorrao-branca.png",
+    "/assets/icone-96.png": "icone-96.png",
+    "/assets/icone-192.png": "icone-192.png",
+    "/assets/icone-512.png": "icone-512.png",
+    "/assets/icone-maskable-512.png": "icone-maskable-512.png",
+    "/apple-touch-icon.png": "apple-touch-icon.png",
+    "/favicon.ico": "icone-96.png",
 }
 
 
@@ -504,6 +718,11 @@ def application(environ, start_response):
             status = "200 OK"
             tipo = "text/javascript; charset=utf-8"
             resposta = (ROOT / "sw.js").read_bytes()
+        elif metodo == "GET" and caminho == "/manifest.webmanifest":
+            status = "200 OK"
+            tipo = "application/manifest+json; charset=utf-8"
+            cache = "public, max-age=3600"
+            resposta = (ROOT / "manifest.webmanifest").read_bytes()
         elif metodo == "GET" and caminho in IMAGENS:
             status = "200 OK"
             tipo = "image/png"
