@@ -58,6 +58,10 @@ with tempfile.TemporaryDirectory() as pasta:
     assert call("GET", "/")[0] == 200
     status, body = call("GET", "/sw.js")
     assert status == 200 and b"notificationclick" in body
+    for logo in ("cor", "branca"):
+        status, body = call("GET", f"/assets/logo-socorrao-{logo}.png")
+        assert status == 200 and body.startswith(b"\x89PNG")
+    assert call("GET", "/assets/../app.py")[0] == 404
     assert call("GET", "/api/queue")[0] == 401
     assert call("POST", "/api/orders", {"sector": "CME"})[0] == 400
     status, body = call("POST", "/api/orders", dict(sector="CME", requester="Teste",

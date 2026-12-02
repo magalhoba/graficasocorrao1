@@ -485,9 +485,16 @@ def api(environ, metodo, caminho):
     raise Erro("404 Not Found", "Endereço não encontrado.")
 
 
+IMAGENS = {
+    "/assets/logo-socorrao-cor.png": "logo-socorrao-cor.png",
+    "/assets/logo-socorrao-branca.png": "logo-socorrao-branca.png",
+}
+
+
 def application(environ, start_response):
     metodo, caminho = environ["REQUEST_METHOD"], environ.get("PATH_INFO", "")
     tipo = "application/json; charset=utf-8"
+    cache = "no-store"
     try:
         if metodo == "GET" and caminho == "/":
             status = "200 OK"
@@ -497,6 +504,11 @@ def application(environ, start_response):
             status = "200 OK"
             tipo = "text/javascript; charset=utf-8"
             resposta = (ROOT / "sw.js").read_bytes()
+        elif metodo == "GET" and caminho in IMAGENS:
+            status = "200 OK"
+            tipo = "image/png"
+            cache = "public, max-age=604800"
+            resposta = (ROOT / "assets" / IMAGENS[caminho]).read_bytes()
         else:
             status, objeto = api(environ, metodo, caminho)
             resposta = json.dumps(objeto, ensure_ascii=False).encode()
@@ -507,7 +519,7 @@ def application(environ, start_response):
         status = "503 Service Unavailable"
         resposta = json.dumps({"error": "Banco indisponível. Tente novamente."}).encode()
     start_response(status, [
-        ("Content-Type", tipo), ("Content-Length", str(len(resposta))), ("Cache-Control", "no-store"),
+        ("Content-Type", tipo), ("Content-Length", str(len(resposta))), ("Cache-Control", cache),
         ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer"),
         ("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"),
     ])
