@@ -70,6 +70,15 @@ button.primary{background:var(--green);border-color:var(--green);color:#fff;box-
 .items-heading h3{font-size:1rem}.items-heading button{min-height:40px;padding:.45rem .8rem;font-size:.86rem;border-radius:999px;background:var(--green-soft);border-color:transparent}
 .request-item{background:var(--soft);border:1px dashed #c7cdea;border-radius:14px;padding:.85rem}
 .request-item .remove-item{min-height:40px;color:var(--danger);border-color:#f2d0cc;background:#fff}
+/* Campo do impresso mais largo; quantidade mais estreita */
+.request-item{grid-template-columns:minmax(0,1fr) 7.5rem auto;align-items:start}
+.request-item .remove-item{align-self:start;margin-top:1.67rem;min-height:50px}
+.request-item .item-material{font-size:1rem;color:var(--ink);text-overflow:ellipsis}
+.request-item .item-full-name{display:block;margin-top:.35rem;font-size:.82rem;font-weight:550;line-height:1.35;color:var(--muted);overflow-wrap:anywhere}
+.request-item .item-full-name[hidden]{display:none}
+.request-item .item-quantity{text-align:center;padding-left:.5rem;padding-right:.5rem}
+@media (max-width:700px){.request-item{grid-template-columns:minmax(0,1fr) 6.5rem}.request-item .remove-item{grid-column:1/-1;margin-top:0;min-height:40px}}
+@media (max-width:480px){.request-item{grid-template-columns:1fr}.request-item label:has(.item-quantity){max-width:9rem}.request-item .remove-item{grid-column:auto}}
 /* Catálogo */
 .catalog-search{max-width:none}
 .catalog-list{grid-template-columns:1fr;gap:.5rem}.catalog-list li{margin:0}.catalog-list button{min-height:52px;padding:.8rem 1rem;border-radius:12px;background:var(--soft);border:1px solid transparent;color:var(--ink);font-size:.9rem;font-weight:550;display:flex;align-items:center;justify-content:space-between;gap:.75rem}.catalog-list button::after{content:"+";flex:none;display:grid;place-items:center;width:1.8rem;height:1.8rem;border-radius:50%;background:#fff;color:var(--green);font-size:1.15rem;font-weight:700;box-shadow:0 1px 3px #151a2d1a}.catalog-list button:hover{border-color:#c7d2fe;background:#f0f4ff}
@@ -137,7 +146,7 @@ body.login-mode #queue h2{font-size:1.4rem}
   main>nav button[aria-pressed=true]{background:#fff;box-shadow:0 2px 8px #151a2d17}
   #notice:not(:empty){top:5.2rem}
   .card{padding:1.75rem}
-  .layout{grid-template-columns:minmax(0,1.8fr) minmax(0,1fr);gap:1.4rem}
+  .layout{grid-template-columns:minmax(0,2.2fr) minmax(0,1fr);gap:1.4rem}
   .side{position:sticky;top:6rem}
   .catalog-list{grid-template-columns:repeat(auto-fill,minmax(17rem,1fr))}
   .order{padding:1.4rem 1.6rem}
@@ -226,7 +235,7 @@ body.login-mode #queue h2{font-size:1.4rem}
 <p class="muted" id="catalog-count" aria-live="polite"></p>
 <ul id="catalog-list" class="catalog-list"></ul>
 </section>
-<section id="queue" class="card" hidden><div class="login-logo"><img class="logo-claro" src="/assets/logo-socorrao-cor.png" width="514" height="128" alt="Hospital Municipal Djalma Marques – Socorrão I"><img class="logo-escuro" src="/assets/logo-socorrao-branca.png" width="514" height="128" alt="Hospital Municipal Djalma Marques – Socorrão I"></div><h2 id="queue-title">Acesso da gráfica</h2><p id="login-intro" class="muted">Entre com seu usuário e senha para acessar os pedidos e a fila de produção.</p><form id="staff-access" class="grid"><label>Usuário<input id="staff-login" required maxlength="80" autocomplete="username" placeholder="Seu usuário"></label><label>Senha<input id="staff-password" type="password" required maxlength="200" autocomplete="current-password"></label><div class="actions"><button class="primary" type="submit">Entrar</button></div></form><div id="staff-workspace" hidden><div class="staff-bar"><p id="staff-name"></p><button type="button" id="logout">Sair</button></div><div class="staff-tabs" role="tablist" aria-label="Área da gráfica"><button type="button" id="tab-requests" role="tab" aria-selected="true" aria-controls="staff-requests">Solicitações</button><button type="button" id="tab-settings" role="tab" aria-selected="false" aria-controls="staff-settings">Ajustes</button><button type="button" id="tab-reports" role="tab" aria-selected="false" aria-controls="staff-reports" hidden>Relatórios</button></div><div id="staff-requests" role="tabpanel" aria-labelledby="tab-requests"><button type="button" id="new-orders" class="new-orders" hidden></button><div id="alert-offer" class="alert-strip" hidden><p>Quer ser avisado quando chegar um pedido novo?</p><div class="actions"><button type="button" class="primary" id="offer-enable">Ativar avisos</button><button type="button" id="offer-dismiss">Agora não</button></div></div><div id="metrics" class="metrics"></div><div class="actions"><button type="button" id="refresh">Atualizar fila</button></div><div class="grid"><label>Buscar por setor, impresso ou protocolo<input id="search"></label><label>Etapa<select id="filter"><option value="">Todas as etapas</option></select></label></div><p class="muted" id="count" aria-live="polite"></p><div id="orders" class="orders"></div></div>
+<section id="queue" class="card" hidden><div class="login-logo"><img class="logo-claro" src="/assets/logo-socorrao-cor.png" width="514" height="128" alt="Hospital Municipal Djalma Marques – Socorrão I"><img class="logo-escuro" src="/assets/logo-socorrao-branca.png" width="514" height="128" alt="Hospital Municipal Djalma Marques – Socorrão I"></div><h2 id="queue-title">Acesso da gráfica</h2><p id="login-intro" class="muted">Entre com seu usuário e senha para acessar os pedidos e a fila de produção.</p><form id="staff-access" class="grid"><label>Usuário<input id="staff-login" required maxlength="80" autocomplete="username" placeholder="Seu usuário"></label><label>Senha<input id="staff-password" type="password" required maxlength="200" autocomplete="current-password"></label><div class="actions"><button class="primary" type="submit">Entrar</button></div></form><div id="staff-workspace" hidden><div class="staff-bar"><p id="staff-name"></p><button type="button" id="logout">Sair</button></div><div class="staff-tabs" role="tablist" aria-label="Área da gráfica"><button type="button" id="tab-requests" role="tab" aria-selected="true" aria-controls="staff-requests">Solicitações</button><button type="button" id="tab-settings" role="tab" aria-selected="false" aria-controls="staff-settings">Ajustes</button><button type="button" id="tab-reports" role="tab" aria-selected="false" aria-controls="staff-reports" hidden>Relatórios</button></div><div id="staff-requests" role="tabpanel" aria-labelledby="tab-requests"><button type="button" id="new-orders" class="new-orders" hidden></button><div id="alert-offer" class="alert-strip" hidden><p>Quer ser avisado quando chegar um pedido novo?</p><div class="actions"><button type="button" class="primary" id="offer-enable">Ativar avisos</button><button type="button" id="offer-dismiss">Agora não</button></div></div><div id="metrics" class="metrics"></div><div class="actions"><button type="button" id="refresh">Atualizar fila</button></div><div class="grid"><label>Buscar por setor, impresso ou protocolo<input id="search"></label><label>Etapa<select id="filter"><option value="">Todas, exceto entregues</option></select></label></div><p class="muted" id="count" aria-live="polite"></p><div id="orders" class="orders"></div></div>
 <div id="staff-settings" role="tabpanel" aria-labelledby="tab-settings" hidden><div class="team-panel"><h3>Avisos de novos pedidos</h3><p class="muted">Com as notificações ativadas, este aparelho recebe aviso de pedido novo mesmo com o app ou o navegador fechado. Com a página aberta, a fila também é conferida a cada 30 segundos, com som e destaque na tela.</p><p id="alert-status" aria-live="polite"></p><div class="actions"><button type="button" class="primary" id="enable-alerts">Ativar notificações</button><button type="button" id="test-alert">Testar aviso</button><button type="button" id="disable-alerts" hidden>Desligar avisos neste aparelho</button></div><label class="check"><input type="checkbox" id="alert-sound"> Tocar som quando chegar pedido</label></div><div class="team-panel"><h3>Adicionar impresso ao catálogo</h3><form id="add-material" class="grid"><label>Nome do impresso<input name="name" required maxlength="160"></label><div class="actions"><button class="primary">Adicionar impresso</button></div></form></div>
 <div id="user-panel" class="team-panel" hidden><h3>Cadastrar integrante da equipe</h3><form id="add-user" class="grid"><label>Nome completo<input name="name" required maxlength="100" autocomplete="off"></label><label>Usuário<input name="login" required pattern="[a-zA-Z0-9._-]{3,80}" maxlength="80" autocomplete="off"></label><label>Perfil<select name="role"><option value="equipe">Equipe da gráfica</option><option value="admin">Administrador</option></select></label><label>Senha individual<input name="password" type="password" required minlength="10" maxlength="200" autocomplete="new-password"></label><div class="actions"><button class="primary">Cadastrar integrante</button></div></form><h3>Integrantes da equipe</h3><p class="muted">Desative quem saiu da gráfica e troque a senha de quem esqueceu. As duas ações encerram o acesso aberto da pessoa.</p><div id="team-list" class="team-list" aria-live="polite"></div></div></div><div id="staff-reports" role="tabpanel" aria-labelledby="tab-reports" hidden>
 <p class="muted">Indicadores dos pedidos registrados neste sistema. Solicitações e entregas são apresentadas separadamente.</p>
@@ -807,6 +816,7 @@ function renderCatalog() {
       const first = $('request-items').querySelector('.item-material');
       const target = first.value ? addItemRow() : first;
       target.value = material;
+      target.dispatchEvent(new Event('input'));
       target.focus();
     });
     row.append(choose);
@@ -826,14 +836,26 @@ function addItemRow() {
   quantity.className = 'item-quantity';
   quantity.type = 'number';
   quantity.min = '1'; quantity.max = '1000000'; quantity.step = '1';
-  quantity.placeholder = 'Quantidade'; quantity.required = true;
+  quantity.placeholder = 'Qtd.'; quantity.required = true; quantity.inputMode = 'numeric';
   const remove = element('button', 'Remover');
   remove.type = 'button'; remove.className = 'remove-item';
   remove.addEventListener('click', () => {
     if ($('request-items').children.length > 1) row.remove();
     for (const button of $('request-items').querySelectorAll('.remove-item')) button.hidden = $('request-items').children.length === 1;
   });
-  row.append(field('Impresso', material), field('Quantidade', quantity), remove);
+  // Nomes longos não cabem numa linha: mostra o nome completo logo abaixo do campo.
+  const fullName = element('small', '', 'item-full-name');
+  fullName.hidden = true;
+  const showFullName = () => {
+    material.title = material.value;
+    fullName.textContent = material.value;
+    fullName.hidden = !material.value || material.scrollWidth <= material.clientWidth;
+  };
+  material.addEventListener('input', showFullName);
+  material.addEventListener('change', showFullName);
+  const materialField = field('Impresso', material);
+  materialField.append(fullName);
+  row.append(materialField, field('Quantidade', quantity), remove);
   $('request-items').append(row);
   remove.hidden = $('request-items').children.length === 1;
   for (const button of $('request-items').querySelectorAll('.remove-item')) button.hidden = $('request-items').children.length === 1;
@@ -1181,10 +1203,13 @@ $('lookup').addEventListener('submit', (event) => {
 function queue() {
   const phrase = normalizeSearch($('search').value);
   const step = $('filter').value;
-  const visible = orders.filter((order) => (!step || step === order.state) &&
-    [order.id,order.sector,...(order.items || [{material:order.material}]).map(item=>item.material)].some((value) => normalizeSearch(value).includes(phrase)));
+  // Sem etapa escolhida, a fila esconde os pedidos já entregues; eles só aparecem ao filtrar por "Entregue".
+  const matches = (order) => [order.id,order.sector,...(order.items || [{material:order.material}]).map(item=>item.material)].some((value) => normalizeSearch(value).includes(phrase));
+  const visible = orders.filter((order) => (step ? step === order.state : order.state !== 'Entregue') && matches(order));
+  const hiddenDelivered = step ? 0 : orders.filter((order) => order.state === 'Entregue' && matches(order)).length;
   visible.sort((a,b) => Number(b.urgent) - Number(a.urgent) || a.needed.localeCompare(b.needed) || a.serial - b.serial);
-  $('count').textContent = visible.length ? visible.length + (visible.length === 1 ? ' pedido exibido' : ' pedidos exibidos') : 'Nenhum pedido nesta fila.';
+  $('count').textContent = (visible.length ? visible.length + (visible.length === 1 ? ' pedido exibido' : ' pedidos exibidos') : 'Nenhum pedido nesta fila.') +
+    (hiddenDelivered ? ' · ' + hiddenDelivered + (hiddenDelivered === 1 ? ' entregue oculto' : ' entregues ocultos') + ' (escolha "Entregue" em Etapa para ver)' : '');
   $('orders').replaceChildren(...visible.map((order) => orderCard(order, true)));
   $('metrics').replaceChildren(...[
     [orders.filter(o => !o.receivedBy && o.state !== 'Entregue').length, 'aguardando recebimento'],
