@@ -133,9 +133,15 @@ body.login-mode #queue h2{font-size:1.4rem}
 .staff-tabs{display:flex;gap:.25rem;padding:.3rem;margin:1rem 0 1.2rem;border:0;border-radius:14px;background:#eceef6;overflow-x:auto}
 .staff-tabs button{flex:1;min-height:44px;padding:.5rem .9rem;border:0;border-radius:11px;background:transparent;color:var(--muted);white-space:nowrap}
 .staff-tabs button[aria-selected=true]{background:#fff;color:var(--green-dark);box-shadow:0 2px 8px #151a2d14}
-.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:.6rem;margin:0 0 1rem}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.6rem;margin:0 0 1rem}
+@media (max-width:520px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .metrics span{display:grid;gap:.1rem;min-width:0;padding:.8rem;border-radius:14px;background:var(--soft);color:var(--muted);font-size:.78rem;line-height:1.25}
 .metrics strong{font-size:1.6rem;line-height:1.1;color:var(--green-dark)}
+.metrics button{display:grid;gap:.1rem;min-width:0;min-height:0;padding:.8rem;border-radius:14px;border:2px solid transparent;background:var(--soft);color:var(--muted);font:inherit;font-size:.78rem;line-height:1.25;text-align:left;cursor:pointer}
+.metrics button:hover{border-color:var(--line)}
+.metrics button[aria-pressed="true"]{border-color:var(--green-dark);box-shadow:0 0 0 1px var(--green-dark) inset}
+.history-actor{font-weight:650}
+:root[data-theme=dark] .metrics button{background:var(--soft);border-color:transparent;color:var(--muted)}:root[data-theme=dark] .metrics button:hover{border-color:var(--line)}:root[data-theme=dark] .metrics button[aria-pressed="true"]{border-color:var(--green-dark)}
 .metric-detail{font-size:.72rem;color:var(--muted)}
 #refresh{min-height:40px;border-radius:999px;font-size:.88rem}
 .team-panel{border-color:var(--line)}
@@ -164,7 +170,7 @@ body.login-mode #queue h2{font-size:1.4rem}
   .order>button.primary{width:auto;justify-self:start}
   .quick-action>button.primary{width:auto;justify-self:start;min-width:14rem}
   .quick-form{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}.quick-form{align-items:end}.quick-form p,.quick-form .actions{grid-column:1/-1}.quick-form .actions button{flex:none}
-  .metrics{grid-template-columns:repeat(3,minmax(0,12rem))}
+  .metrics{grid-template-columns:repeat(4,minmax(0,12rem))}
 }
 /* Botão de tema */
 .theme-toggle{display:grid;place-items:center;width:40px;min-width:40px;height:40px;min-height:40px;padding:0;border-radius:50%;border:1px solid #ffffff55;background:#ffffff1a;color:#fff}.theme-toggle:hover{background:#ffffff2e;box-shadow:none}.theme-toggle .ico{width:1.2rem;height:1.2rem}.theme-toggle .sun{display:none}
@@ -808,6 +814,9 @@ $('internal-access').addEventListener('click', () => show('queue'));
 for (const button of document.querySelectorAll('[data-view]')) button.addEventListener('click', () => show(button.dataset.view).catch(report));
 for (const sector of catalog.sectors) $('sector').append(element('option', sector));
 for (const material of catalog.materials) $('materials').append(element('option', material));
+// Filtros dos cards de contagem: "Aguardando" (tudo antes da produção) e "Sem recebimento".
+const cardFilters = {waiting:'Aguardando (antes da produção)', unreceived:'Sem recebimento'};
+for (const [value, label] of Object.entries(cardFilters)) { const option = element('option', label); option.value = value; $('filter').append(option); }
 for (const state of states) $('filter').append(element('option', state));
 function normalizeSearch(value) {
   return value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('pt-BR').trim();
@@ -1042,7 +1051,7 @@ function orderCard(order, staff) {
   card.append(receipt);
   const history = element('details', '');
   const list = element('ol', '');
-  order.history.forEach((event, index) => list.append(element('li', (index === 0 && event.state === 'Recebido' && !event.actor ? 'Pedido enviado' : event.state) + ' · ' + stamp(event.time) + (event.actor ? ' · ' + event.actor.name : '') + (event.note ? ' · ' + event.note : ''))));
+  order.history.forEach((event, index) => list.append(historyLine(order, event, index)));
   history.append(element('summary', 'Histórico do pedido'), list);
   card.append(history);
   if (staff && !order.receivedBy && order.state !== 'Entregue') {
@@ -1060,6 +1069,20 @@ function orderCard(order, staff) {
   }
   if (staff && order.receivedBy && order.state !== 'Entregue') card.append(quickAction(order), editor(order));
   return card;
+}
+// Cada linha do histórico diz o que aconteceu, quando e quem fez (quem confirmou, produziu, entregou...).
+function historyLine(order, event, index) {
+  const first = index === 0 && event.state === 'Recebido' && !event.actor;
+  let note = event.note || '';
+  let label = first ? 'Pedido enviado' : event.state;
+  const confirmPrefix = 'Recebimento confirmado pela gráfica.';
+  if (note.startsWith(confirmPrefix)) { label = 'Recebimento confirmado'; note = note.slice(confirmPrefix.length).trim(); }
+  const who = event.actor?.name || (first ? order.requester + (order.sector ? ' (' + order.sector + ')' : '') : '');
+  const line = element('li', '');
+  line.append(element('strong', label), document.createTextNode(' · ' + stamp(event.time)));
+  if (who) line.append(document.createTextNode(' · por '), element('strong', who, 'history-actor'));
+  if (note) line.append(document.createTextNode(' · ' + note));
+  return line;
 }
 // "Recebido" só aparece depois que a equipe confirma o recebimento; antes disso o pedido está "Novo pedido".
 function displayState(order) {
@@ -1284,15 +1307,26 @@ function queue() {
   const step = $('filter').value;
   // Sem etapa escolhida, a fila esconde os pedidos já entregues; eles só aparecem ao filtrar por "Entregue".
   const matches = (order) => [order.id,order.sector,...(order.items || [{material:order.material}]).map(item=>item.material)].some((value) => normalizeSearch(value).includes(phrase));
-  const visible = orders.filter((order) => (step ? step === order.state : order.state !== 'Entregue') && matches(order));
+  const visible = orders.filter((order) => inStep(order, step) && matches(order));
   const hiddenDelivered = step ? 0 : orders.filter((order) => order.state === 'Entregue' && matches(order)).length;
-  visible.sort((a,b) => Number(b.urgent) - Number(a.urgent) || a.needed.localeCompare(b.needed) || a.serial - b.serial);
+  // Ordem fixa, com ou sem filtro: primeiro os que aguardam confirmação de recebimento,
+  // depois o restante; dentro de cada grupo, o pedido enviado mais recentemente vem primeiro.
+  visible.sort((a,b) => Number(!b.receivedBy) - Number(!a.receivedBy) || b.serial - a.serial);
   $('count').textContent = (visible.length ? visible.length + (visible.length === 1 ? ' pedido exibido' : ' pedidos exibidos') : 'Nenhum pedido nesta fila.') +
     (hiddenDelivered ? ' · ' + hiddenDelivered + (hiddenDelivered === 1 ? ' entregue oculto' : ' entregues ocultos') + ' (escolha "Entregue" em Etapa para ver)' : '');
   $('orders').replaceChildren(...visible.map((order) => orderCard(order, true)));
   renderMetrics(orders);
 }
-// Os três cards somam todos os pedidos em aberto (tudo menos "Entregue"):
+function isWaiting(order) {
+  return order.state !== 'Entregue' && order.state !== 'Em produção' && order.state !== 'Pronto para retirada';
+}
+function inStep(order, step) {
+  if (!step) return order.state !== 'Entregue';
+  if (step === 'waiting') return isWaiting(order);
+  if (step === 'unreceived') return order.state !== 'Entregue' && !order.receivedBy;
+  return order.state === step;
+}
+// Os cards somam todos os pedidos em aberto (tudo menos "Entregue") e funcionam como filtros:
 // "Aguardando" reúne Novo pedido, Recebido, Aguardando ajuste e o antigo Em análise,
 // ou seja, tudo o que ainda não entrou em produção.
 function renderMetrics(list) {
@@ -1300,20 +1334,32 @@ function renderMetrics(list) {
   const producing = open.filter(o => o.state === 'Em produção').length;
   const ready = open.filter(o => o.state === 'Pronto para retirada').length;
   const unreceived = open.filter(o => !o.receivedBy).length;
-  const waiting = open.length - producing - ready;
+  const waiting = open.filter(isWaiting).length;
+  const current = $('filter').value;
   $('metrics').replaceChildren(...[
-    [waiting, 'aguardando', unreceived ? unreceived + ' sem recebimento' : ''],
-    [producing, 'em produção', ''],
-    [ready, ready === 1 ? 'pronto' : 'prontos', '']
-  ].map(([value, text, detail]) => {
-    const tile = element('span', '');
+    [waiting, 'aguardando', 'waiting'],
+    [unreceived, 'sem recebimento', 'unreceived'],
+    [producing, 'em produção', 'Em produção'],
+    [ready, ready === 1 ? 'pronto' : 'prontos', 'Pronto para retirada']
+  ].map(([value, text, step]) => {
+    const tile = element('button', '');
+    tile.type = 'button';
+    tile.dataset.step = step;
+    tile.setAttribute('aria-pressed', String(current === step));
+    tile.title = current === step ? 'Mostrar todos de novo' : 'Mostrar só estes pedidos';
     tile.append(element('strong', String(value)), document.createTextNode(' ' + text));
-    if (detail) tile.append(element('small', detail, 'metric-detail'));
     return tile;
   }));
 }
 $('search').addEventListener('input', queue);
 $('filter').addEventListener('change', queue);
+// Tocar num card filtra a fila por ele; tocar de novo no card ativo volta para "Todas, exceto entregues".
+$('metrics').addEventListener('click', (event) => {
+  const tile = event.target.closest('button[data-step]');
+  if (!tile) return;
+  $('filter').value = $('filter').value === tile.dataset.step ? '' : tile.dataset.step;
+  queue();
+});
 async function refreshQueue() {
   const credential = authorization;
   const data = await api('/api/queue', {staff:true});
