@@ -123,13 +123,14 @@ def criar_tabelas_equipe(db):
     db.execute("CREATE TABLE IF NOT EXISTS sessoes (token TEXT PRIMARY KEY, login TEXT NOT NULL, expira BIGINT NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS materiais (chave TEXT PRIMARY KEY, nome TEXT NOT NULL, autor TEXT NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS tentativas (chave TEXT PRIMARY KEY, falhas INTEGER NOT NULL, inicio BIGINT NOT NULL, bloqueado_ate BIGINT NOT NULL)")
+    # PDF anexado pelo setor ao pedido (um por protocolo).
+    binario = "BLOB" if isinstance(db, sqlite3.Connection) else "BYTEA"
+    db.execute(f"CREATE TABLE IF NOT EXISTS arquivos (protocolo TEXT PRIMARY KEY, nome TEXT NOT NULL, tamanho INTEGER NOT NULL, dados {binario} NOT NULL, criado BIGINT NOT NULL)")
     # Notificações push: cada aparelho inscrito (login preenchido = aparelho da equipe)
     # e os protocolos que ele acompanha.
     db.execute("CREATE TABLE IF NOT EXISTS configuracao (chave TEXT PRIMARY KEY, valor TEXT NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS push_inscricoes (endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL, login TEXT, criado BIGINT NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS push_pedidos (endpoint TEXT NOT NULL, protocolo TEXT NOT NULL, PRIMARY KEY (endpoint, protocolo))")
-    binario = "BLOB" if isinstance(db, sqlite3.Connection) else "BYTEA"
-    db.execute(f"CREATE TABLE IF NOT EXISTS arquivos (protocolo TEXT PRIMARY KEY, nome TEXT NOT NULL, tamanho INTEGER NOT NULL, dados {binario} NOT NULL, criado BIGINT NOT NULL)")
 
 
 def senha_hash(senha, sal=None):
