@@ -44,7 +44,7 @@ Para uso na rede do hospital, inicialize o banco com `python app.py --init-only`
 
 As sessões individuais duram oito horas e são encerradas pelo botão Encerrar acesso. Cada atualização registra a identidade da conta autenticada. O botão Confirmar recebimento grava o responsável e a data antes de liberar as mudanças de etapa. Pedidos antigos exibem o histórico já existente e podem receber a confirmação da equipe.
 
-Na fila, a equipe pode adicionar impressos ao catálogo compartilhado. Os impressos iniciais continuam disponíveis. Novas contas são cadastradas pelo administrador, com senhas de pelo menos dez caracteres armazenadas por hash PBKDF2.
+Em Ajustes, a equipe pode adicionar impressos ao catálogo compartilhado. Só o administrador pode editar o nome ou apagar um impresso (a API responde 403 para os demais, em `POST /api/catalog/edit` e `POST /api/catalog/delete`). Os 362 impressos iniciais ficam em `catalogo_base.py` e são gravados no banco uma única vez; depois disso o catálogo vive só no banco, então um impresso apagado não volta sozinho. Os pedidos guardam o nome do impresso como texto, por isso editar ou apagar um impresso não altera pedidos antigos. Novas contas são cadastradas pelo administrador, com senhas de pelo menos dez caracteres armazenadas por hash PBKDF2.
 
 ## Segurança do acesso
 

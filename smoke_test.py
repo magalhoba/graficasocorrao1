@@ -54,7 +54,24 @@ with tempfile.TemporaryDirectory() as pasta:
     assert call("POST", "/api/catalog", {"name":"Novo impresso"})[0] == 401
     assert call("POST", "/api/catalog", {"name":"Novo impresso"}, True)[0] == 201
     assert call("POST", "/api/catalog", {"name":"NOVO IMPRESSO"}, True)[0] == 409
-    assert json.loads(call("GET", "/api/catalog")[1]) == ["Novo impresso"]
+    catalogo = json.loads(call("GET", "/api/catalog")[1])
+    assert "Novo impresso" in catalogo and "CIRURGIA SEGURA" in catalogo and len(catalogo) == len(app.IMPRESSOS_BASE) + 1
+    # Funcionário da gráfica não edita nem apaga impressos (a API recusa, não só a tela).
+    assert call("POST", "/api/catalog/edit", {"name":"Novo impresso", "newName":"Outro"}, True)[0] == 403
+    assert call("POST", "/api/catalog/delete", {"name":"Novo impresso"}, True)[0] == 403
+    assert call("POST", "/api/catalog/delete", {"name":"Novo impresso"})[0] == 401
+    auth = "Bearer " + json.loads(call("POST", "/api/login", {"login":"gestora", "password":admin_user["password"]})[1])["token"]
+    assert call("POST", "/api/catalog/edit", {"name":"novo impresso", "newName":"CIRURGIA SEGURA"}, True)[0] == 409
+    assert call("POST", "/api/catalog/edit", {"name":"Inexistente", "newName":"X"}, True)[0] == 404
+    assert call("POST", "/api/catalog/edit", {"name":"Novo impresso", "newName":"Impresso corrigido"}, True)[0] == 200
+    assert call("POST", "/api/catalog/edit", {"name":"Impresso corrigido", "newName":"IMPRESSO CORRIGIDO"}, True)[0] == 200
+    assert call("POST", "/api/catalog/delete", {"name":"CIRURGIA SEGURA"}, True)[0] == 200
+    assert call("POST", "/api/catalog/delete", {"name":"CIRURGIA SEGURA"}, True)[0] == 404
+    catalogo = json.loads(call("GET", "/api/catalog")[1])
+    assert "IMPRESSO CORRIGIDO" in catalogo and "Novo impresso" not in catalogo and "CIRURGIA SEGURA" not in catalogo
+    # O impresso apagado não volta sozinho (a lista inicial só é gravada uma vez).
+    assert "CIRURGIA SEGURA" not in json.loads(call("GET", "/api/catalog")[1])
+    auth = employee_auth
     assert call("GET", "/")[0] == 200
     status, body = call("GET", "/sw.js")
     assert status == 200 and b"notificationclick" in body
