@@ -4,6 +4,7 @@ from contextlib import closing, contextmanager
 from datetime import date
 from pathlib import Path
 from threading import Lock
+from urllib.parse import quote
 import base64
 import hmac
 import hashlib
@@ -37,6 +38,12 @@ LIMITE_FALHAS_USUARIO = 5
 LIMITE_FALHAS_ENDERECO = 20
 JANELA_TENTATIVAS = 15 * 60
 BLOQUEIO_SEGUNDOS = 15 * 60
+# PDF enviado pelo setor junto com o pedido (quando o impresso não está no catálogo).
+# Fica no próprio banco (tabela arquivos), porque o disco da Vercel é temporário.
+# 3 MB em base64 cabem no limite de 4,5 MB por requisição da Vercel.
+LIMITE_PDF = 3 * 1024 * 1024
+LIMITE_CORPO_PEDIDO = 4_400_000
+VALIDADE_LINK_PDF = 12 * 60 * 60
 
 
 class Erro(Exception):
@@ -117,6 +124,9 @@ def criar_tabelas_equipe(db):
     db.execute("CREATE TABLE IF NOT EXISTS sessoes (token TEXT PRIMARY KEY, login TEXT NOT NULL, expira BIGINT NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS materiais (chave TEXT PRIMARY KEY, nome TEXT NOT NULL, autor TEXT NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS tentativas (chave TEXT PRIMARY KEY, falhas INTEGER NOT NULL, inicio BIGINT NOT NULL, bloqueado_ate BIGINT NOT NULL)")
+    # PDF anexado pelo setor ao pedido (um por protocolo).
+    binario = "BLOB" if isinstance(db, sqlite3.Connection) else "BYTEA"
+    db.execute(f"CREATE TABLE IF NOT EXISTS arquivos (protocolo TEXT PRIMARY KEY, nome TEXT NOT NULL, tamanho INTEGER NOT NULL, dados {binario} NOT NULL, criado BIGINT NOT NULL)")
     # Notificações push: cada aparelho inscrito (login preenchido = aparelho da equipe)
     # e os protocolos que ele acompanha.
     db.execute("CREATE TABLE IF NOT EXISTS configuracao (chave TEXT PRIMARY KEY, valor TEXT NOT NULL)")
@@ -257,16 +267,18 @@ def quantidade(valor, maximo):
     return valor
 
 
-def corpo(environ):
+def corpo(environ, limite=16_384):
     try:
         tamanho = int(environ.get("CONTENT_LENGTH") or 0)
-        if environ.get("CONTENT_TYPE", "").split(";")[0] != "application/json" or not 0 < tamanho <= 16_384:
+        if environ.get("CONTENT_TYPE", "").split(";")[0] != "application/json" or not 0 < tamanho <= limite:
             raise ValueError
         resultado = json.loads(environ["wsgi.input"].read(tamanho))
         if not isinstance(resultado, dict):
             raise ValueError
         return resultado
     except (ValueError, UnicodeError):
+        if tamanho > limite and limite == LIMITE_CORPO_PEDIDO:
+            raise Erro("413 Payload Too Large", "O PDF passa de 3 MB. Envie um arquivo menor.") from None
         raise Erro("400 Bad Request", "Dados inválidos ou acima do tamanho permitido.") from None
 
 
@@ -284,7 +296,29 @@ def buscar(db, protocolo, bloquear=False):
     return {"serial": linha[0], **json.loads(linha[1])}
 
 
+def arquivo_pdf(dados):
+    """Valida o PDF opcional do pedido: {"name": "...pdf", "data": "<base64>"}."""
+    bruto = dados.get("pdf")
+    if bruto is None:
+        return None
+    if not isinstance(bruto, dict) or not isinstance(bruto.get("data"), str):
+        raise Erro("400 Bad Request", "Arquivo PDF inválido.")
+    nome = re.sub(r"[\x00-\x1f\\/\"]+", " ", texto(bruto, "name", 160) or "arquivo.pdf").strip() or "arquivo.pdf"
+    if not nome.lower().endswith(".pdf"):
+        nome += ".pdf"
+    try:
+        conteudo = base64.b64decode(bruto["data"], validate=True)
+    except ValueError:
+        raise Erro("400 Bad Request", "Arquivo PDF inválido.") from None
+    if len(conteudo) > LIMITE_PDF:
+        raise Erro("413 Payload Too Large", "O PDF passa de 3 MB. Envie um arquivo menor.")
+    if not conteudo.startswith(b"%PDF-"):
+        raise Erro("400 Bad Request", "O arquivo enviado não é um PDF.")
+    return nome, conteudo
+
+
 def registrar(db, dados):
+    pdf = arquivo_pdf(dados)
     urgente = dados.get("urgent", False)
     if type(urgente) is not bool:
         raise Erro("400 Bad Request", "Urgência inválida.")
@@ -303,8 +337,13 @@ def registrar(db, dados):
         "urgent": urgente, "reason": texto(dados, "reason", 400, True) if urgente else "",
         "state": "Recebido", "estimate": "", "history": [evento("Recebido")],
     }
+    if pdf:
+        pedido["attachment"] = {"name": pdf[0], "size": len(pdf[1])}
     linha = executar(db, "INSERT INTO pedidos(protocolo, pedido) VALUES (?, ?) RETURNING serial",
                      (pedido["id"], json.dumps(pedido, ensure_ascii=False))).fetchone()
+    if pdf:
+        executar(db, "INSERT INTO arquivos(protocolo, nome, tamanho, dados, criado) VALUES (?, ?, ?, ?, ?)",
+                 (pedido["id"], pdf[0], len(pdf[1]), pdf[1], int(time.time())))
     return {"serial": linha[0], **pedido}
 
 
@@ -403,6 +442,44 @@ def chave_vapid(db):
         raise Erro("503 Service Unavailable", "Notificações push indisponíveis neste servidor.") from None
     executar(db, "INSERT INTO configuracao(chave, valor) VALUES ('vapid_privada', ?) ON CONFLICT(chave) DO NOTHING", (privada,))
     return executar(db, "SELECT valor FROM configuracao WHERE chave = 'vapid_privada'").fetchone()[0]
+
+
+# ---------- PDF anexado ao pedido ----------
+def segredo_links(db):
+    """Segredo para assinar os links de PDF. Gerado e guardado no banco no primeiro uso."""
+    linha = executar(db, "SELECT valor FROM configuracao WHERE chave = 'segredo_links'").fetchone()
+    if linha:
+        return linha[0]
+    executar(db, "INSERT INTO configuracao(chave, valor) VALUES ('segredo_links', ?) ON CONFLICT(chave) DO NOTHING", (secrets.token_hex(32),))
+    return executar(db, "SELECT valor FROM configuracao WHERE chave = 'segredo_links'").fetchone()[0]
+
+
+def assinatura_pdf(segredo, protocolo, expira):
+    return hmac.new(segredo.encode(), f"{protocolo}:{expira}".encode(), hashlib.sha256).hexdigest()
+
+
+def com_link_pdf(pedido, segredo):
+    """Link temporário e assinado para a equipe abrir o PDF numa nova aba (sem cabeçalho de login)."""
+    if pedido.get("attachment"):
+        expira = int(time.time()) + VALIDADE_LINK_PDF
+        pedido["attachment"] = {**pedido["attachment"],
+                                "url": f"/api/orders/{pedido['id']}/pdf?e={expira}&s={assinatura_pdf(segredo, pedido['id'], expira)}"}
+    return pedido
+
+
+def ler_pdf(environ, protocolo):
+    parametros = dict(parte.split("=", 1) for parte in environ.get("QUERY_STRING", "").split("&") if "=" in parte)
+    with banco() as db:
+        if isinstance(db, sqlite3.Connection):
+            criar_tabelas_equipe(db)
+        expira = parametros.get("e", "")
+        if not expira.isdigit() or int(expira) < time.time() or not hmac.compare_digest(
+                parametros.get("s", ""), assinatura_pdf(segredo_links(db), protocolo, int(expira))):
+            raise Erro("403 Forbidden", "Link do PDF expirado. Atualize a fila e abra de novo.")
+        linha = executar(db, "SELECT nome, dados FROM arquivos WHERE protocolo = ?", (protocolo,)).fetchone()
+    if linha is None:
+        raise Erro("404 Not Found", "Este pedido não tem PDF anexado.")
+    return linha[0], bytes(linha[1])
 
 
 def inscricao(dados):
@@ -713,20 +790,21 @@ def rotas(environ, metodo, caminho, avisos):
             db.execute("SELECT 1").fetchone()
             return "200 OK", {"status": "ok"}
         if metodo == "POST" and caminho == "/api/orders":
-            pedido = registrar(db, corpo(environ))
+            pedido = registrar(db, corpo(environ, LIMITE_CORPO_PEDIDO))
             preparar_avisos(db, aviso_pedido_novo(db, pedido), avisos)
             return "201 Created", pedido
         if metodo == "POST" and caminho == "/api/consult":
             protocolo = texto(corpo(environ), "id", 40, True).upper()
             return "200 OK", buscar(db, protocolo)
         if metodo == "GET" and caminho == "/api/queue":
-            return "200 OK", [{"serial": row[0], **json.loads(row[1])} for row in db.execute(
+            segredo = segredo_links(db)
+            return "200 OK", [com_link_pdf({"serial": row[0], **json.loads(row[1])}, segredo) for row in db.execute(
                 "SELECT serial, pedido FROM pedidos ORDER BY serial"
             )]
         if metodo == "POST" and correspondencia:
             pedido = atualizar(db, correspondencia[1], corpo(environ), autor)
             preparar_avisos(db, aviso_status(db, pedido), avisos)
-            return "200 OK", pedido
+            return "200 OK", com_link_pdf(pedido, segredo_links(db))
     raise Erro("404 Not Found", "Endereço não encontrado.")
 
 
@@ -746,6 +824,8 @@ def application(environ, start_response):
     metodo, caminho = environ["REQUEST_METHOD"], environ.get("PATH_INFO", "")
     tipo = "application/json; charset=utf-8"
     cache = "no-store"
+    extras = []
+    pdf = re.fullmatch(r"/api/orders/(GRA-[A-F0-9]{16})/pdf", caminho)
     try:
         if metodo == "GET" and caminho == "/":
             status = "200 OK"
@@ -760,6 +840,13 @@ def application(environ, start_response):
             tipo = "application/manifest+json; charset=utf-8"
             cache = "public, max-age=3600"
             resposta = (ROOT / "manifest.webmanifest").read_bytes()
+        elif metodo == "GET" and pdf:
+            nome, resposta = ler_pdf(environ, pdf[1])
+            status = "200 OK"
+            tipo = "application/pdf"
+            cache = "private, no-store"
+            seguro = re.sub(r"[^A-Za-z0-9._ -]", "_", nome)
+            extras.append(("Content-Disposition", f"inline; filename=\"{seguro}\"; filename*=UTF-8''{quote(nome)}"))
         elif metodo == "GET" and caminho in IMAGENS:
             status = "200 OK"
             tipo = "image/png"
@@ -774,11 +861,14 @@ def application(environ, start_response):
     except sqlite3.OperationalError:
         status = "503 Service Unavailable"
         resposta = json.dumps({"error": "Banco indisponível. Tente novamente."}).encode()
-    start_response(status, [
+    cabecalhos = [
         ("Content-Type", tipo), ("Content-Length", str(len(resposta))), ("Cache-Control", cache),
-        ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer"),
-        ("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"),
-    ])
+        ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer"), *extras,
+    ]
+    # O leitor de PDF do navegador não abre com a CSP da página; o PDF vai só com nosniff e tipo fixo.
+    if tipo != "application/pdf":
+        cabecalhos.append(("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"))
+    start_response(status, cabecalhos)
     return [resposta]
 
 

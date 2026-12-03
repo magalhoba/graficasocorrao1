@@ -64,3 +64,7 @@ As notificações chegam mesmo com o app ou o navegador fechado (Web Push, gratu
 - **iPhone e iPad:** as notificações só funcionam com o app adicionado à Tela de Início (iOS 16.4 ou mais recente).
 
 Não é preciso configurar nada na Vercel: o par de chaves VAPID é criado no primeiro uso e guardado no banco (tabela `configuracao`). Opcionalmente, `GRAFICA_VAPID_PRIVADA` fixa a chave e `GRAFICA_VAPID_CONTATO` (por exemplo `mailto:grafica@hospital.gov.br`) define o contato enviado aos serviços de push. `python3 test_push.py` testa a cifragem (exemplo oficial da RFC 8291) e o fluxo completo com um serviço de push simulado.
+
+## PDF enviado pelo setor
+
+Na nova solicitação, o setor pode marcar "Se quiser enviar o arquivo em PDF para a gráfica, clique aqui" e anexar um PDF de até 3 MB (para impressos que não estão no catálogo). O arquivo fica no próprio banco, na tabela `arquivos` (`BYTEA` no PostgreSQL), porque o disco da Vercel é temporário e a Vercel aceita no máximo 4,5 MB por requisição. A consulta pública mostra só o nome do arquivo; a equipe recebe na fila um link assinado (válido por 12 horas e renovado a cada atualização da fila) para abrir o PDF numa nova aba. `python3 test_pdf.py` testa envio, limites e o link.

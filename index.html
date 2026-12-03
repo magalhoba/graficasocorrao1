@@ -219,6 +219,9 @@ body.login-mode #queue h2{font-size:1.4rem}
 .hosp-logo{display:block;height:2.4rem;width:auto;flex:none}.brand-sep{border-left:1px solid #ffffff55;padding-left:.75rem}
 .login-logo{display:none}body.login-mode .login-logo{display:block;margin:0 auto 1.4rem;text-align:center}.login-logo img{height:auto;width:100%;max-width:290px}.login-logo .logo-escuro{display:none}:root[data-theme=dark] .login-logo .logo-claro{display:none}:root[data-theme=dark] .login-logo .logo-escuro{display:inline}
 @media (max-width:700px){.hosp-logo{height:2rem}.brand-sep{padding-left:.55rem}}@media (max-width:420px){.hosp-logo{height:1.75rem}.brand-sep{padding-left:.45rem}.brand{font-size:.85rem}}
+.pdf-box{display:grid;gap:.45rem;padding:.9rem 1rem;border:1px dashed #c7cdea;border-radius:14px;background:var(--soft)}.pdf-box label{margin:0}.pdf-box input[type=file]{background:var(--surface);cursor:pointer}.pdf-box small{font-size:.83rem}.pdf-chosen{margin:0;font-size:.88rem;font-weight:600;color:var(--green-dark);overflow-wrap:anywhere}
+.order-pdf{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;padding:.8rem 1rem;border:1px solid #c7d2fe;border-radius:12px;background:var(--green-soft)}.order-pdf .order-field{flex:1 1 12rem}.open-pdf{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:.5rem 1rem;border-radius:10px;background:var(--green);color:#fff;font-weight:650;text-decoration:none}.open-pdf:hover{background:var(--green-dark)}
+:root[data-theme=dark] .pdf-box{border-color:#343a63}:root[data-theme=dark] .order-pdf{background:#1b2045;border-color:#343a63}:root[data-theme=dark] .pdf-chosen{color:#c7d2fe}
 </style>
 </head>
 <body>
@@ -239,8 +242,10 @@ body.login-mode #queue h2{font-size:1.4rem}
 <label class="wide">Especificações<textarea name="specs" maxlength="500" placeholder="Formato, frente e verso, acabamento ou outras orientações"></textarea></label>
 <label class="check wide"><input name="urgent" id="urgent" type="checkbox"> Solicitação urgente</label>
 <label class="wide" id="reasonLabel" hidden>Justificativa da urgência<textarea name="reason" id="reason" maxlength="400"></textarea></label>
+<label class="check wide"><input id="send-pdf" type="checkbox"> Se quiser enviar o arquivo em PDF para a gráfica, clique aqui</label>
+<div class="wide pdf-box" id="pdf-box" hidden><label>Arquivo em PDF (até 3 MB)<input type="file" id="pdf-file" accept="application/pdf,.pdf"></label><small class="muted">Use quando a gráfica não tiver o impresso no catálogo. A equipe da gráfica abre este arquivo para imprimir.</small><p id="pdf-chosen" class="pdf-chosen" hidden></p></div>
 </div><button class="primary" type="submit">Registrar pedido</button></form></div>
-<aside class="card side"><h2>Como funciona</h2><ol class="how"><li><p>O pedido entra direto na fila. A equipe da gráfica analisa as informações e indica a previsão de atendimento.</p></li><li><p>Guarde o protocolo para acompanhar o andamento e saber quando retirar o material.</p></li><li><p>Consulte o catálogo para escolher um impresso já utilizado. Se precisar de outro material, escreva seu nome no pedido.</p></li></ol></aside>
+<aside class="card side"><h2>Como funciona</h2><ol class="how"><li><p>O pedido entra direto na fila. A equipe da gráfica analisa as informações e indica a previsão de atendimento.</p></li><li><p>Guarde o protocolo para acompanhar o andamento e saber quando retirar o material.</p></li><li><p>Consulte o catálogo para escolher um impresso já utilizado. Se precisar de outro material, escreva seu nome no pedido e, se tiver o arquivo, marque a opção de enviar o PDF para a gráfica.</p></li></ol></aside>
 </section>
 <section id="track" class="card" hidden><h2>Consultar protocolo</h2><form id="lookup" class="grid"><label>Protocolo<input id="protocol" required placeholder="Cole o código do pedido"></label><div class="actions"><button class="primary" type="submit">Consultar</button></div></form><div id="result" class="orders"></div></section>
 <section id="catalog" class="card" hidden>
@@ -595,6 +600,34 @@ $('urgent').addEventListener('change', () => {
   $('reasonLabel').hidden = !$('urgent').checked;
   $('reason').required = $('urgent').checked;
 });
+const LIMITE_PDF = 3 * 1024 * 1024;
+const fileSize = (bytes) => bytes >= 1048576 ? (bytes / 1048576).toLocaleString('pt-BR', {maximumFractionDigits:1}) + ' MB' : Math.max(1, Math.round(bytes / 1024)) + ' KB';
+function pdfProblem(file) {
+  if (!file) return 'Escolha o arquivo em PDF ou desmarque a opção de enviar arquivo.';
+  if (file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name)) return 'O arquivo precisa estar em PDF.';
+  if (file.size > LIMITE_PDF) return 'O PDF tem ' + fileSize(file.size) + '. O limite é 3 MB; envie um arquivo menor.';
+  return '';
+}
+$('send-pdf').addEventListener('change', () => {
+  $('pdf-box').hidden = !$('send-pdf').checked;
+  $('pdf-file').required = $('send-pdf').checked;
+  if (!$('send-pdf').checked) { $('pdf-file').value = ''; $('pdf-chosen').hidden = true; }
+});
+$('pdf-file').addEventListener('change', () => {
+  const file = $('pdf-file').files[0];
+  const problem = file && pdfProblem(file);
+  $('pdf-chosen').hidden = !file;
+  $('pdf-chosen').textContent = file ? (problem || 'Arquivo escolhido: ' + file.name + ' (' + fileSize(file.size) + ')') : '';
+  if (problem) notice(problem);
+});
+function readPdf(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+    reader.onerror = () => reject(new Error('Não foi possível ler o PDF.'));
+    reader.readAsDataURL(file);
+  });
+}
 $('request').addEventListener('submit', async (event) => {
   event.preventDefault();
   const data = Object.fromEntries(new FormData(event.currentTarget));
@@ -604,16 +637,23 @@ $('request').addEventListener('submit', async (event) => {
     notice('Preencha setor, solicitante, impresso e, se houver urgência, a justificativa.');
     return;
   }
+  const pdfFile = $('send-pdf').checked ? $('pdf-file').files[0] : null;
+  if ($('send-pdf').checked && pdfProblem(pdfFile)) {
+    notice(pdfProblem(pdfFile));
+    return;
+  }
   const form = event.currentTarget;
   const submit = event.submitter || form.querySelector('button[type="submit"]');
   if (submit.disabled) return;
   submit.disabled = true;
   try {
+    if (pdfFile) data.pdf = {name: pdfFile.name, data: await readPdf(pdfFile)};
     const order = await api('/api/orders', {data: {...data, urgent:Boolean(data.urgent)}});
     form.reset();
     $('request-items').replaceChildren();
     addItemRow();
     $('urgent').dispatchEvent(new Event('change'));
+    $('send-pdf').dispatchEvent(new Event('change'));
     show('track');
     $('protocol').value = order.id;
     $('result').replaceChildren(orderCard(order, false), followPanel(order));
@@ -684,6 +724,19 @@ function orderCard(order, staff) {
     if (order.specs) notes.append(orderField('Especificações', order.specs));
     if (order.reason) notes.append(orderField('Justificativa da urgência', order.reason));
     card.append(notes);
+  }
+  if (order.attachment) {
+    const pdf = element('div', '', 'order-pdf');
+    pdf.append(orderField('Arquivo PDF enviado pelo setor', order.attachment.name + ' · ' + fileSize(order.attachment.size)));
+    if (staff && order.attachment.url) {
+      const open = element('a', 'Abrir PDF', 'open-pdf');
+      open.href = order.attachment.url;
+      open.target = '_blank';
+      open.rel = 'noopener';
+      open.setAttribute('aria-label', 'Abrir o PDF ' + order.attachment.name + ' em nova aba');
+      pdf.append(open);
+    }
+    card.append(pdf);
   }
   if (order.delivery) card.append(orderField('Entrega', order.delivery.quantity + ' unidades para ' + order.delivery.recipient));
   const receipt = element('p', order.receivedBy ? 'Recebido pela gráfica por ' + order.receivedBy.name + ' em ' + stamp(order.receivedAt) : 'Aguardando confirmação de recebimento pela gráfica.', 'order-receipt');
