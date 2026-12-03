@@ -16,6 +16,7 @@ import time
 from wsgiref.simple_server import make_server
 
 import push
+from catalogo_base import IMPRESSOS as IMPRESSOS_BASE
 
 ROOT = Path(__file__).resolve().parent
 DB_PATH = Path(os.environ.get("GRAFICA_DB", ROOT / "dados" / "grafica.sqlite3"))
@@ -121,6 +122,25 @@ def criar_tabelas_equipe(db):
     db.execute("CREATE TABLE IF NOT EXISTS configuracao (chave TEXT PRIMARY KEY, valor TEXT NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS push_inscricoes (endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL, login TEXT, criado BIGINT NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS push_pedidos (endpoint TEXT NOT NULL, protocolo TEXT NOT NULL, PRIMARY KEY (endpoint, protocolo))")
+    semear_catalogo(db)
+
+
+def semear_catalogo(db):
+    """Grava uma única vez os impressos que vinham fixos na página.
+
+    Depois disso o catálogo vive só no banco, e o que o administrador editar ou
+    apagar não volta sozinho.
+    """
+    if executar(db, "SELECT 1 FROM configuracao WHERE chave = 'catalogo_base'").fetchone():
+        return
+    consulta = "INSERT INTO materiais VALUES (?, ?, ?) ON CONFLICT(chave) DO NOTHING"
+    linhas = [(nome.casefold(), nome, "sistema") for nome in IMPRESSOS_BASE]
+    if isinstance(db, sqlite3.Connection):
+        db.executemany(consulta, linhas)
+    else:
+        with db.cursor() as cursor:
+            cursor.executemany(consulta.replace("?", "%s"), linhas)
+    executar(db, "INSERT INTO configuracao VALUES ('catalogo_base', '1') ON CONFLICT(chave) DO NOTHING")
 
 
 def senha_hash(senha, sal=None):
@@ -670,6 +690,23 @@ def rotas(environ, metodo, caminho, avisos):
             if resultado.rowcount == 0:
                 raise Erro("409 Conflict", "Este impresso já está cadastrado.")
             return "201 Created", {"name": nome}
+        if metodo == "POST" and caminho in ("/api/catalog/edit", "/api/catalog/delete"):
+            # Só o administrador altera ou apaga impressos; a equipe apenas adiciona.
+            exigir_admin(environ, db, "Apenas o administrador pode editar ou apagar impressos do catálogo.")
+            dados = corpo(environ)
+            atual = texto(dados, "name", 160, True)
+            if not executar(db, "SELECT 1 FROM materiais WHERE chave = ?", (atual.casefold(),)).fetchone():
+                raise Erro("404 Not Found", "Impresso não encontrado no catálogo.")
+            # Os pedidos guardam o nome do impresso como texto, então editar ou apagar
+            # aqui não muda nem quebra pedidos antigos: eles continuam com o nome original.
+            if caminho == "/api/catalog/delete":
+                executar(db, "DELETE FROM materiais WHERE chave = ?", (atual.casefold(),))
+                return "200 OK", {"name": atual}
+            novo = texto(dados, "newName", 160, True)
+            if novo.casefold() != atual.casefold() and executar(db, "SELECT 1 FROM materiais WHERE chave = ?", (novo.casefold(),)).fetchone():
+                raise Erro("409 Conflict", "Já existe outro impresso com esse nome.")
+            executar(db, "UPDATE materiais SET chave = ?, nome = ? WHERE chave = ?", (novo.casefold(), novo, atual.casefold()))
+            return "200 OK", {"name": novo}
         if (metodo == "GET" and caminho == "/api/queue") or (metodo == "POST" and correspondencia):
             autor = equipe(environ, db)
         if metodo == "GET" and caminho == "/api/health":
