@@ -76,6 +76,14 @@ button.primary{background:var(--green);border-color:var(--green);color:#fff;box-
 .request-item .item-material{font-size:1rem;color:var(--ink);text-overflow:ellipsis}
 .request-item .item-full-name{display:block;margin-top:.35rem;font-size:.82rem;font-weight:550;line-height:1.35;color:var(--muted);overflow-wrap:anywhere}
 .request-item .item-full-name[hidden]{display:none}
+.request-item{position:relative}
+.material-suggestions{position:absolute;left:.5rem;right:.5rem;z-index:30;margin:0;padding:.35rem;list-style:none;max-height:min(22rem,60vh);overflow-y:auto;overscroll-behavior:contain;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 32px #151a2d2e}
+.material-suggestions[hidden]{display:none}
+.material-suggestions li{margin:0;padding:.7rem .8rem;border-radius:10px;font-size:.95rem;line-height:1.35;color:var(--ink);white-space:normal;overflow-wrap:anywhere;cursor:pointer}
+.material-suggestions li+li{border-top:1px solid var(--line)}
+.material-suggestions li:hover,.material-suggestions li[aria-selected=true]{background:var(--green-soft);color:var(--green-dark)}
+:root[data-theme=dark] .material-suggestions{box-shadow:0 12px 32px #0009}
+:root[data-theme=dark] .material-suggestions li:hover,:root[data-theme=dark] .material-suggestions li[aria-selected=true]{background:#272c58;color:#e0e7ff}
 .request-item .item-quantity{text-align:center;padding-left:.5rem;padding-right:.5rem}
 @media (max-width:700px){.request-item{grid-template-columns:minmax(0,1fr) 6.5rem}.request-item .remove-item{grid-column:1/-1;margin-top:0;min-height:40px}}
 @media (max-width:480px){.request-item{grid-template-columns:1fr}.request-item label:has(.item-quantity){max-width:9rem}.request-item .remove-item{grid-column:auto}}
@@ -824,12 +832,82 @@ function renderCatalog() {
     return row;
   }));
 }
+// Lista de sugestões própria (a lista nativa do navegador abre da largura do
+// campo e corta os nomes): ocupa a largura do cartão do item e quebra linha.
+let suggestionCount = 0;
+function materialSuggestions(row, input) {
+  const list = element('ul', '', 'material-suggestions');
+  list.id = 'material-suggestions-' + (++suggestionCount);
+  list.setAttribute('role', 'listbox');
+  list.hidden = true;
+  input.setAttribute('role', 'combobox');
+  input.setAttribute('aria-autocomplete', 'list');
+  input.setAttribute('aria-controls', list.id);
+  input.setAttribute('aria-expanded', 'false');
+  input.autocomplete = 'off';
+  let active = -1;
+  const options = () => [...list.children];
+  const close = () => { list.hidden = true; active = -1; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); };
+  const highlight = (index) => {
+    const items = options();
+    if (!items.length) return;
+    active = (index + items.length) % items.length;
+    items.forEach((item, i) => item.setAttribute('aria-selected', String(i === active)));
+    input.setAttribute('aria-activedescendant', items[active].id);
+    items[active].scrollIntoView({block: 'nearest'});
+  };
+  const choose = (name) => {
+    input.value = name;
+    close();
+    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new Event('change'));
+    const quantity = row.querySelector('.item-quantity');
+    if (quantity && !quantity.value) quantity.focus();
+  };
+  const open = () => {
+    const words = normalizeSearch(input.value).split(/\s+/).filter(Boolean);
+    const matching = catalog.materials.filter((name) => words.every((word) => normalizeSearch(name).includes(word)));
+    if (!matching.length || (matching.length === 1 && matching[0] === input.value)) { close(); return; }
+    list.replaceChildren(...matching.map((name, index) => {
+      const item = element('li', name);
+      item.id = list.id + '-' + index;
+      item.setAttribute('role', 'option');
+      item.setAttribute('aria-selected', 'false');
+      item.addEventListener('click', () => choose(name));
+      return item;
+    }));
+    list.style.top = (input.offsetTop + input.offsetHeight + 4) + 'px';
+    list.hidden = false;
+    active = -1;
+    input.setAttribute('aria-expanded', 'true');
+    list.scrollTop = 0;
+  };
+  // Impede que o clique na lista tire o foco do campo antes de escolher.
+  list.addEventListener('mousedown', (event) => event.preventDefault());
+  input.addEventListener('focus', open);
+  input.addEventListener('click', () => { if (list.hidden) open(); });
+  input.addEventListener('input', (event) => { if (event.isTrusted) open(); });
+  input.addEventListener('blur', close);
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (list.hidden) open();
+      highlight(active + (event.key === 'ArrowDown' ? 1 : -1));
+    } else if (event.key === 'Enter' && !list.hidden && active >= 0) {
+      event.preventDefault();
+      choose(options()[active].textContent);
+    } else if (event.key === 'Escape' && !list.hidden) {
+      event.preventDefault();
+      close();
+    }
+  });
+  return list;
+}
 function addItemRow() {
   const row = element('div', '', 'request-item');
   const material = element('input', '');
   material.className = 'item-material';
   material.type = 'text';
-  material.setAttribute('list', 'materials');
   material.placeholder = 'Nome do impresso';
   material.maxLength = 160;
   material.required = true;
@@ -856,7 +934,7 @@ function addItemRow() {
   material.addEventListener('change', showFullName);
   const materialField = field('Impresso', material);
   materialField.append(fullName);
-  row.append(materialField, field('Quantidade', quantity), remove);
+  row.append(materialField, field('Quantidade', quantity), remove, materialSuggestions(row, material));
   $('request-items').append(row);
   remove.hidden = $('request-items').children.length === 1;
   for (const button of $('request-items').querySelectorAll('.remove-item')) button.hidden = $('request-items').children.length === 1;
