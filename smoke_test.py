@@ -87,7 +87,11 @@ with tempfile.TemporaryDirectory() as pasta:
     order = json.loads(body)
     code = order["id"]
     assert json.loads(call("GET", "/api/queue", staff=True)[1])[0]["id"] == code
-    assert call("POST", "/api/consult", {"id": code.lower()})[0] == 200
+    status, body = call("POST", "/api/consult", {"id": code.lower()})
+    publico = json.loads(body)
+    assert status == 200 and publico["id"] == code
+    assert not {"serial", "version", "receivedBy", "productionStart"} & publico.keys()
+    assert publico["history"][0]["actor"] is None
     path = "/api/orders/" + code + "/status"
     assert call("POST", path, {"state": "Em análise", "version": 1})[0] == 401
     assert call("POST", path, {"state": "Entregue", "version": 1}, True)[0] == 400
@@ -97,6 +101,11 @@ with tempfile.TemporaryDirectory() as pasta:
     order = json.loads(body)
     assert order["receivedBy"]["login"] == "maria"
     assert order["history"][-1]["actor"]["name"] == "Maria Silva"
+    publico = json.loads(call("POST", "/api/consult", {"id": code})[1])
+    assert publico["receivedBy"] == {"name": "Maria Silva"}
+    assert publico["receivedAt"] == order["receivedAt"]
+    assert publico["history"][-1]["actor"] == {"name": "Maria Silva"}
+    assert "productionStart" not in publico
     assert call("POST", path, confirmation, True)[0] == 409
     assert call("POST", path, {"state": "Em análise", "version": order["version"]}, True)[0] == 400  # etapa removida
     for state in ["Aguardando ajuste", "Em produção", "Pronto para retirada", "Entregue"]:
@@ -111,7 +120,15 @@ with tempfile.TemporaryDirectory() as pasta:
     status, body = call("POST", "/api/consult", {"id": code})
     order = json.loads(body)
     assert status == 200 and order["state"] == "Entregue"
-    assert order["delivery"]["quantity"] == 15 and len(order["history"]) == 6
+    assert order["delivery"] == {"recipient": "Teste recebimento", "quantity": 15}
+    assert len(order["history"]) == 6
+    assert all(evento["actor"] == {"name": "Maria Silva"} for evento in order["history"][1:])
+    inicio = next(evento for evento in order["history"] if evento["state"] == "Em produção")
+    assert order["productionStart"] == {"name": "Maria Silva", "time": inicio["time"]}
+    assert not {"serial", "version"} & order.keys()
+    interno = json.loads(call("GET", "/api/queue", staff=True)[1])[0]
+    assert interno["receivedBy"]["login"] == "maria" and interno["receivedBy"]["admin"] is False
+    assert "serial" in interno and "version" in interno
     status, body = call("POST", "/api/login", {"login":"gestora", "password":admin_user["password"]})
     auth = "Bearer " + json.loads(body)["token"]
     status, body = call("GET", "/api/reports", staff=True)
@@ -159,7 +176,11 @@ with tempfile.TemporaryDirectory() as pasta:
     status, body = call("POST", mpath, {**entrega, "deliveredItems": [8, 15]}, True)
     assert status == 200 and json.loads(body)["delivery"]["quantity"] == 23
     status, body = call("POST", "/api/consult", {"id": multi_order["id"]})
-    assert [i["printed"] for i in json.loads(body)["items"]] == [8, 15]  # o setor vê o impresso
+    publico = json.loads(body)
+    assert [i["printed"] for i in publico["items"]] == [8, 15]
+    producao = [evento for evento in publico["history"] if evento["state"] == "Em produção"]
+    assert len(producao) >= 2  # o ajuste de quantidade é outro evento
+    assert publico["productionStart"]["time"] == producao[0]["time"]
     auth = admin_auth_reports
     rows = json.loads(call("GET", "/api/reports", staff=True)[1])["requests"]
     assert sorted(r["printed"] for r in rows if r["id"] == multi_order["id"]) == [8, 15]

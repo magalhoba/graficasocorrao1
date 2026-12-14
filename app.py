@@ -296,6 +296,46 @@ def buscar(db, protocolo, bloquear=False):
     return {"serial": linha[0], **json.loads(linha[1])}
 
 
+
+def nome_publico(ator):
+    if not isinstance(ator, dict):
+        return None
+    nome = ator.get("name")
+    return nome if isinstance(nome, str) and nome.strip() else None
+
+
+def pedido_publico(pedido):
+    """Somente campos usados na consulta do setor. Nunca devolve o objeto interno."""
+    publico = {k: pedido[k] for k in (
+        "id", "sector", "requester", "material", "quantity", "needed",
+        "specs", "urgent", "reason", "state", "estimate",
+    ) if k in pedido}
+    if pedido.get("items"):
+        publico["items"] = [{k: item[k] for k in ("material", "quantity", "printed") if k in item}
+                            for item in pedido["items"]]
+    if pedido.get("attachment"):
+        publico["attachment"] = {k: pedido["attachment"][k] for k in ("name", "size")}
+    if pedido.get("delivery"):
+        publico["delivery"] = {k: pedido["delivery"][k] for k in ("recipient", "quantity")}
+
+    confirmado = pedido.get("receivedBy")
+    if confirmado:
+        publico["receivedBy"] = {"name": nome_publico(confirmado) or "Equipe da gráfica"}
+        publico["receivedAt"] = pedido.get("receivedAt")
+    publico["history"] = []
+    for evento in pedido.get("history", []):
+        nome = nome_publico(evento.get("actor"))
+        publico["history"].append({
+            "state": evento["state"], "time": evento["time"], "note": evento.get("note", ""),
+            "actor": {"name": nome} if nome else None,
+        })
+    # O histórico é acrescentado em ordem. A primeira entrada em produção não muda
+    # quando a equipe corrige quantidade, previsão, observação ou retoma o trabalho.
+    inicio = next((e for e in publico["history"] if e["state"] == "Em produção"), None)
+    if inicio:
+        publico["productionStart"] = {"time": inicio["time"], "name": (inicio["actor"] or {}).get("name")}
+    return publico
+
 def arquivo_pdf(dados):
     """Valida o PDF opcional do pedido: {"name": "...pdf", "data": "<base64>"}."""
     bruto = dados.get("pdf")
@@ -795,7 +835,7 @@ def rotas(environ, metodo, caminho, avisos):
             return "201 Created", pedido
         if metodo == "POST" and caminho == "/api/consult":
             protocolo = texto(corpo(environ), "id", 40, True).upper()
-            return "200 OK", buscar(db, protocolo)
+            return "200 OK", pedido_publico(buscar(db, protocolo))
         if metodo == "GET" and caminho == "/api/queue":
             segredo = segredo_links(db)
             return "200 OK", [com_link_pdf({"serial": row[0], **json.loads(row[1])}, segredo) for row in db.execute(
