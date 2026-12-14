@@ -114,6 +114,12 @@ button.primary{background:var(--green);border-color:var(--green);color:#fff;box-
 .order-items,.order-notes{background:var(--soft);border-radius:14px;padding:.9rem 1rem}
 .order-items h4{font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:#737a8f}
 .order-item-line{align-items:baseline;padding:.55rem 0;font-size:.92rem}.order-item-line strong{white-space:nowrap;color:var(--green-dark)}
+.order-milestones{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem}
+.order-milestone{display:grid;align-content:start;gap:.24rem;min-width:0;margin:0;padding:.8rem .95rem;border-radius:12px;border:1px solid var(--line);overflow-wrap:anywhere}
+.order-milestone strong{font-size:1rem}
+.order-milestone p{margin:0!important;font-size:.87rem}
+.order-milestone .order-label{margin:0;font-weight:650}
+@media(max-width:540px){.order-milestones{grid-template-columns:1fr}}
 .order-receipt{font-size:.9rem;background:#f0f4ff;color:#3730a3;border:1px solid #dfe3fb}
 .order details{border-top:1px solid var(--line);padding-top:.75rem}
 .order summary{list-style:none;display:flex;align-items:center;justify-content:space-between;min-height:40px;color:var(--green-dark)}.order summary::-webkit-details-marker{display:none}.order summary::after{content:"";width:.55rem;height:.55rem;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin-right:.35rem;transition:transform .15s}.order details[open]>summary::after{transform:rotate(-135deg)}
@@ -669,6 +675,31 @@ function orderField(label, value) {
   item.append(element('span', label, 'order-label'), element('strong', value || 'Não informado'));
   return item;
 }
+function orderMilestones(order) {
+  const summary = element('section', '', 'order-milestones');
+  summary.setAttribute('aria-label', 'Etapas principais do pedido');
+  // O fallback usa o histórico público já recebido se a versão anterior da API
+  // ainda estiver ativa durante a atualização.
+  const firstProduction = order.history?.find(event => event.state === 'Em produção');
+  const production = order.productionStart || (firstProduction
+    ? {time:firstProduction.time, name:firstProduction.actor?.name} : null);
+  const milestones = [
+    ['Recebimento confirmado', order.receivedAt, order.receivedBy?.name, 'Aguardando confirmação pela gráfica'],
+    ['Início da produção', production?.time, production?.name, 'Produção ainda não iniciada']
+  ];
+  for (const [label, time, name, pending] of milestones) {
+    const card = element('div', '', 'order-milestone');
+    if (time) card.classList.add('order-receipt');
+    card.append(element('span', label, 'order-label'));
+    if (time) card.append(element('strong', stamp(time)));
+    else if (name) card.append(element('p', 'Horário não informado', 'muted'));
+    if (name) card.append(element('p', 'Por ' + name));
+    else if (!time) card.append(element('p', pending, 'muted'));
+    else card.append(element('p', 'Responsável não informado', 'muted'));
+    summary.append(card);
+  }
+  return summary;
+}
 function orderCard(order, staff) {
   const card = element('article', '', 'order');
   const heading = element('div', '', 'order-head');
@@ -694,6 +725,7 @@ function orderCard(order, staff) {
   }
   heading.append(title, badges);
   card.append(heading, progress(shownState));
+  if (!staff) card.append(orderMilestones(order));
   const facts = element('div', '', 'order-facts');
   facts.append(
     orderField('Setor solicitante', order.sector),
@@ -739,8 +771,10 @@ function orderCard(order, staff) {
     card.append(pdf);
   }
   if (order.delivery) card.append(orderField('Entrega', order.delivery.quantity + ' unidades para ' + order.delivery.recipient));
-  const receipt = element('p', order.receivedBy ? 'Recebido pela gráfica por ' + order.receivedBy.name + ' em ' + stamp(order.receivedAt) : 'Aguardando confirmação de recebimento pela gráfica.', 'order-receipt');
-  card.append(receipt);
+  if (staff) {
+    const receipt = element('p', order.receivedBy ? 'Recebido pela gráfica por ' + order.receivedBy.name + ' em ' + stamp(order.receivedAt) : 'Aguardando confirmação de recebimento pela gráfica.', 'order-receipt');
+    card.append(receipt);
+  }
   const history = element('details', '');
   const list = element('ol', '');
   order.history.forEach((event, index) => list.append(historyLine(order, event, index)));
