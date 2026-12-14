@@ -1050,7 +1050,8 @@ function inStep(order, step) {
   if (!step) return order.state !== 'Entregue';
   if (step === 'waiting') return isWaiting(order);
   if (step === 'unreceived') return order.state !== 'Entregue' && !order.receivedBy;
-  return order.state === step;
+  // O filtro deve seguir a etapa exibida: um pedido novo ainda não foi confirmado.
+  return displayState(order) === step;
 }
 // Os cards somam todos os pedidos em aberto (tudo menos "Entregue") e funcionam como filtros:
 // "Aguardando" reúne Novo pedido, Recebido, Aguardando ajuste e o antigo Em análise,
