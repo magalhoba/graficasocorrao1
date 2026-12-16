@@ -76,6 +76,10 @@ button.primary{background:var(--green);border-color:var(--green);color:#fff;box-
 .request-item .item-material{font-size:1rem;color:var(--ink);text-overflow:ellipsis}
 .request-item .item-full-name{display:block;margin-top:.35rem;font-size:.82rem;font-weight:550;line-height:1.35;color:var(--muted);overflow-wrap:anywhere}
 .request-item .item-full-name[hidden]{display:none}
+.delivery-period:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.65rem;margin:.7rem 0;min-width:0;padding:.7rem}
+.delivery-period input{min-width:0}
+.delivery-period p{grid-column:1/-1;margin:0}
+.metric-period{display:block;font-size:.72rem;line-height:1.35}
 .request-item{position:relative}
 .map-request-fields{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}
 .map-request-fields p{grid-column:1/-1;margin:0}
@@ -269,7 +273,16 @@ body.login-mode #queue h2{font-size:1.4rem}
 <p class="muted" id="catalog-count" aria-live="polite"></p>
 <ul id="catalog-list" class="catalog-list"></ul>
 </section>
-<section id="queue" class="card" hidden><div class="login-logo"><img class="logo-claro" src="/assets/logo-socorrao-cor.png" width="514" height="128" alt="Hospital Municipal Djalma Marques – Socorrão I"><img class="logo-escuro" src="/assets/logo-socorrao-branca.png" width="514" height="128" alt="Hospital Municipal Djalma Marques – Socorrão I"></div><h2 id="queue-title">Acesso da gráfica</h2><p id="login-intro" class="muted">Entre com seu usuário e senha para acessar os pedidos e a fila de produção.</p><form id="staff-access" class="grid"><label>Usuário<input id="staff-login" required maxlength="80" autocomplete="username" placeholder="Seu usuário"></label><label>Senha<input id="staff-password" type="password" required maxlength="200" autocomplete="current-password"></label><div class="actions"><button class="primary" type="submit">Entrar</button></div></form><div id="staff-workspace" hidden><div class="staff-bar"><p id="staff-name"></p><button type="button" id="logout">Sair</button></div><div class="staff-tabs" role="tablist" aria-label="Área da gráfica"><button type="button" id="tab-requests" role="tab" aria-selected="true" aria-controls="staff-requests">Solicitações</button><button type="button" id="tab-settings" role="tab" aria-selected="false" aria-controls="staff-settings">Ajustes</button><button type="button" id="tab-reports" role="tab" aria-selected="false" aria-controls="staff-reports" hidden>Relatórios</button></div><div id="staff-requests" role="tabpanel" aria-labelledby="tab-requests"><button type="button" id="new-orders" class="new-orders" hidden></button><div id="alert-offer" class="alert-strip" hidden><p>Quer ser avisado quando chegar um pedido novo?</p><div class="actions"><button type="button" class="primary" id="offer-enable">Ativar avisos</button><button type="button" id="offer-dismiss">Agora não</button></div></div><div id="metrics" class="metrics"></div><div class="actions"><button type="button" id="refresh">Atualizar fila</button></div><div class="grid"><label>Buscar por setor, impresso ou protocolo<input id="search"></label><label>Etapa<select id="filter"><option value="">Todas, exceto entregues</option></select></label></div><p class="muted" id="count" aria-live="polite"></p><div id="orders" class="orders"></div></div>
+<section id="queue" class="card" hidden><div class="login-logo"><img class="logo-claro" src="/assets/logo-socorrao-cor.png" width="514" height="128" alt="Hospital Municipal Djalma Marques – Socorrão I"><img class="logo-escuro" src="/assets/logo-socorrao-branca.png" width="514" height="128" alt="Hospital Municipal Djalma Marques – Socorrão I"></div><h2 id="queue-title">Acesso da gráfica</h2><p id="login-intro" class="muted">Entre com seu usuário e senha para acessar os pedidos e a fila de produção.</p><form id="staff-access" class="grid"><label>Usuário<input id="staff-login" required maxlength="80" autocomplete="username" placeholder="Seu usuário"></label><label>Senha<input id="staff-password" type="password" required maxlength="200" autocomplete="current-password"></label><div class="actions"><button class="primary" type="submit">Entrar</button></div></form><div id="staff-workspace" hidden><div class="staff-bar"><p id="staff-name"></p><button type="button" id="logout">Sair</button></div><div class="staff-tabs" role="tablist" aria-label="Área da gráfica"><button type="button" id="tab-requests" role="tab" aria-selected="true" aria-controls="staff-requests">Solicitações</button><button type="button" id="tab-settings" role="tab" aria-selected="false" aria-controls="staff-settings">Ajustes</button><button type="button" id="tab-reports" role="tab" aria-selected="false" aria-controls="staff-reports" hidden>Relatórios</button></div><div id="staff-requests" role="tabpanel" aria-labelledby="tab-requests"><button type="button" id="new-orders" class="new-orders" hidden></button><div id="alert-offer" class="alert-strip" hidden><p>Quer ser avisado quando chegar um pedido novo?</p><div class="actions"><button type="button" class="primary" id="offer-enable">Ativar avisos</button><button type="button" id="offer-dismiss">Agora não</button></div></div><div id="metrics" class="metrics"></div><div class="actions"><button type="button" id="refresh">Atualizar fila</button></div><div class="grid"><label>Buscar por setor, impresso ou protocolo<input id="search"></label><label>Etapa<select id="filter"><option value="">Todas, exceto entregues</option></select></label></div>
+<fieldset id="delivery-period" class="delivery-period" hidden>
+<legend>Data da entrega</legend>
+<label>Período<select id="delivery-mode"><option value="recent">Últimos 15 dias</option><option value="month">Escolher mês</option><option value="range">Escolher datas</option></select></label>
+<label id="delivery-month-label" hidden>Mês da entrega<input id="delivery-month" type="month"></label>
+<label id="delivery-from-label" hidden>De<input id="delivery-from" type="date"></label>
+<label id="delivery-to-label" hidden>Até<input id="delivery-to" type="date"></label>
+<p id="delivery-period-hint" class="muted" aria-live="polite"></p>
+</fieldset>
+<p class="muted" id="count" aria-live="polite"></p><div id="orders" class="orders"></div></div>
 <div id="staff-settings" role="tabpanel" aria-labelledby="tab-settings" hidden><div class="team-panel"><h3>Avisos de novos pedidos</h3><p class="muted">Com as notificações ativadas, este aparelho recebe aviso de pedido novo mesmo com o app ou o navegador fechado. Com a página aberta, a fila também é conferida a cada 30 segundos, com som e destaque na tela.</p><p id="alert-status" aria-live="polite"></p><div class="actions"><button type="button" class="primary" id="enable-alerts">Ativar notificações</button><button type="button" id="test-alert">Testar aviso</button><button type="button" id="disable-alerts" hidden>Desligar avisos neste aparelho</button></div><label class="check"><input type="checkbox" id="alert-sound"> Tocar som quando chegar pedido</label></div><div class="team-panel"><h3>Adicionar impresso ao catálogo</h3><form id="add-material" class="grid"><label>Nome do impresso<input name="name" required maxlength="160"></label><div class="actions"><button class="primary">Adicionar impresso</button></div></form></div><div id="catalog-admin" class="team-panel" hidden><h3>Impressos cadastrados</h3><p class="muted">Só o administrador pode corrigir o nome ou apagar um impresso. Pedidos já feitos continuam com o nome que tinham quando foram enviados.</p><label class="catalog-search">Buscar impresso<input id="catalog-admin-search" type="search" placeholder="Digite parte do nome"></label><p class="muted" id="catalog-admin-count" aria-live="polite"></p><div id="catalog-admin-list" class="team-list catalog-admin-list"></div></div>
 <div id="user-panel" class="team-panel" hidden><h3>Cadastrar integrante da equipe</h3><form id="add-user" class="grid"><label>Nome completo<input name="name" required maxlength="100" autocomplete="off"></label><label>Usuário<input name="login" required pattern="[a-zA-Z0-9._-]{3,80}" maxlength="80" autocomplete="off"></label><label>Perfil<select name="role"><option value="equipe">Equipe da gráfica</option><option value="admin">Administrador</option></select></label><label>Senha individual<input name="password" type="password" required minlength="10" maxlength="200" autocomplete="new-password"></label><div class="actions"><button class="primary">Cadastrar integrante</button></div></form><h3>Integrantes da equipe</h3><p class="muted">Desative quem saiu da gráfica e troque a senha de quem esqueceu. As duas ações encerram o acesso aberto da pessoa.</p><div id="team-list" class="team-list" aria-live="polite"></div></div></div><div id="staff-reports" role="tabpanel" aria-labelledby="tab-reports" hidden>
 <p class="muted">Indicadores dos pedidos registrados neste sistema. Solicitações e entregas são apresentadas separadamente.</p>
@@ -1123,11 +1136,60 @@ function matchesQueueSearch(order, phrase) {
   return [order.id, order.sector, ...(order.items || [{material:order.material}]).map(item => item.material)]
     .some(value => normalizeSearch(value).includes(phrase));
 }
+const deliveryCalendar = new Intl.DateTimeFormat('en-CA', {timeZone:'America/Fortaleza', year:'numeric', month:'2-digit', day:'2-digit'});
+function deliveryDay(time) {
+  if (!Number.isFinite(time) || !Number.isFinite(new Date(time).getTime())) return '';
+  const parts = Object.fromEntries(deliveryCalendar.formatToParts(new Date(time)).map(part => [part.type,part.value]));
+  return parts.year + '-' + parts.month + '-' + parts.day;
+}
+function recentDeliveryDates(now = Date.now()) {
+  const end = deliveryDay(now);
+  // Subtrai 14 datas inteiras de calendário; hoje conta como o 15º dia.
+  const start = new Date(Date.parse(end + 'T00:00:00Z') - 14 * 86400000).toISOString().slice(0,10);
+  return {start,end};
+}
+function requestedDeliveryDates(mode, month, from, to, now = Date.now()) {
+  if (mode === 'month') {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return null;
+    const start = month + '-01';
+    const [y,m] = month.split('-').map(Number);
+    const end = new Date(Date.UTC(y,m,0)).toISOString().slice(0,10);
+    if (!end.startsWith(month + '-')) return null;
+    return {start,end};
+  }
+  if (mode === 'range') {
+    return /^\d{4}-\d{2}-\d{2}$/.test(from) && /^\d{4}-\d{2}-\d{2}$/.test(to) && from <= to
+      ? {start:from,end:to} : null;
+  }
+  return recentDeliveryDates(now);
+}
+function matchesDelivery(order, dates) {
+  if (!dates || order.state !== 'Entregue') return false;
+  const history = order.history || [];
+  const event = history.findLast(item => item.state === 'Entregue');
+  const day = deliveryDay(event?.time);
+  return Boolean(day) && day >= dates.start && day <= dates.end;
+}
+function chosenDeliveryDates() {
+  return requestedDeliveryDates($('delivery-mode').value, $('delivery-month').value, $('delivery-from').value, $('delivery-to').value);
+}
+function showDeliveryPeriod(active, dates) {
+  $('delivery-period').hidden = !active;
+  if (!active) return;
+  const mode = $('delivery-mode').value;
+  $('delivery-month-label').hidden = mode !== 'month';
+  $('delivery-from-label').hidden = $('delivery-to-label').hidden = mode !== 'range';
+  const local = date => date.split('-').reverse().join('/');
+  $('delivery-period-hint').textContent = dates ? 'De ' + local(dates.start) + ' a ' + local(dates.end) + ' (inclusive).'
+    : mode === 'month' ? 'Selecione o mês e o ano da entrega.'
+    : 'Escolha as duas datas. A data inicial não pode ser posterior à final.';
+}
 function showUpdatedOrder(previous, changed) {
   orders = orders.map(item => item.id === changed.id ? changed : item);
   const moved = previous.state !== changed.state || Boolean(previous.receivedBy) !== Boolean(changed.receivedBy);
   if (moved) {
     $('filter').value = isWaiting(changed) ? 'waiting' : changed.state;
+    if (changed.state === 'Entregue' && !matchesDelivery(changed, chosenDeliveryDates())) $('delivery-mode').value = 'recent';
     if (!matchesQueueSearch(changed, normalizeSearch($('search').value))) $('search').value = '';
   }
   queue();
@@ -1144,7 +1206,11 @@ function queue() {
   const phrase = normalizeSearch($('search').value);
   const step = $('filter').value;
   // Sem etapa escolhida, a fila esconde os pedidos já entregues; eles só aparecem ao filtrar por "Entregue".
-  const visible = orders.filter((order) => inStep(order, step) && matchesQueueSearch(order, phrase));
+  const deliveredView = step === 'Entregue';
+  const dates = deliveredView ? chosenDeliveryDates() : recentDeliveryDates();
+  showDeliveryPeriod(deliveredView, dates);
+  const visible = orders.filter((order) => inStep(order, step) && matchesQueueSearch(order, phrase) &&
+    (!deliveredView || matchesDelivery(order, dates)));
   const hiddenDelivered = step ? 0 : orders.filter((order) => order.state === 'Entregue' && matchesQueueSearch(order, phrase)).length;
   // Nas filas de entrada, atenda primeiro os pedidos que chegaram antes.
   // Na fila geral e nas demais etapas, preserve a ordem anterior.
@@ -1153,10 +1219,11 @@ function queue() {
   } else {
     visible.sort((a,b) => Number(!b.receivedBy) - Number(!a.receivedBy) || b.serial - a.serial);
   }
-  $('count').textContent = (visible.length ? visible.length + (visible.length === 1 ? ' pedido exibido' : ' pedidos exibidos') : 'Nenhum pedido nesta fila.') +
-    (hiddenDelivered ? ' · ' + hiddenDelivered + (hiddenDelivered === 1 ? ' entregue oculto' : ' entregues ocultos') + ' (escolha "Entregue" em Etapa para ver)' : '');
+  $('count').textContent = (visible.length ? visible.length + (visible.length === 1 ? ' pedido exibido' : ' pedidos exibidos')
+    : deliveredView ? (!dates ? '' : 'Nenhuma entrega no período selecionado.') : 'Nenhum pedido nesta fila.') +
+    (hiddenDelivered ? ' · Consulte os pedidos já entregues por período em "Entregue".' : '');
   $('orders').replaceChildren(...visible.map((order) => orderCard(order, true)));
-  renderMetrics(orders);
+  renderMetrics(orders, dates);
 }
 function isWaiting(order) {
   return Boolean(order.receivedBy) && ['Recebido', 'Aguardando ajuste', 'Em análise'].includes(order.state);
@@ -1171,13 +1238,13 @@ function inStep(order, step) {
 // Os cards usam os mesmos critérios da fila.
 // "Aguardando" reúne pedidos recebidos que esperam início ou retomada da produção.
 // Pedidos ainda não confirmados ficam em "Sem recebimento".
-function renderMetrics(list) {
+function renderMetrics(list, dates = $('filter').value === 'Entregue' ? chosenDeliveryDates() : recentDeliveryDates()) {
   const open = list.filter(o => o.state !== 'Entregue');
   const producing = open.filter(o => o.state === 'Em produção').length;
   const ready = open.filter(o => o.state === 'Pronto para retirada').length;
   const unreceived = open.filter(o => !o.receivedBy).length;
   const waiting = open.filter(isWaiting).length;
-  const delivered = list.filter(o => o.state === 'Entregue').length;
+  const delivered = list.filter(order => matchesDelivery(order, dates)).length;
   const current = $('filter').value;
   $('metrics').replaceChildren(...[
     [waiting, 'aguardando', 'waiting'],
@@ -1192,11 +1259,14 @@ function renderMetrics(list) {
     tile.setAttribute('aria-pressed', String(current === step));
     tile.title = current === step ? 'Mostrar todos de novo' : 'Mostrar só estes pedidos';
     tile.append(element('strong', String(value)), document.createTextNode(' ' + text));
+    if (step === 'Entregue') tile.append(element('small',
+      current === step && $('delivery-mode').value !== 'recent' ? 'Período escolhido' : 'Últimos 15 dias', 'metric-period'));
     return tile;
   }));
 }
 $('search').addEventListener('input', queue);
 $('filter').addEventListener('change', queue);
+for (const id of ['delivery-mode','delivery-month','delivery-from','delivery-to']) $(id).addEventListener('change', queue);
 // Tocar num card filtra a fila por ele; tocar de novo no card ativo volta para "Todas, exceto entregues".
 $('metrics').addEventListener('click', (event) => {
   const tile = event.target.closest('button[data-step]');
