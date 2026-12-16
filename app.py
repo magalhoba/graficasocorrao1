@@ -121,11 +121,14 @@ def criar_tabelas_equipe(db):
             db.execute("ALTER TABLE usuarios ADD COLUMN papel TEXT NOT NULL DEFAULT 'equipe'")
         if "ativo" not in colunas:
             db.execute("ALTER TABLE usuarios ADD COLUMN ativo INTEGER NOT NULL DEFAULT 1")
+        if "nome_abreviado" not in colunas:
+            db.execute("ALTER TABLE usuarios ADD COLUMN nome_abreviado TEXT NOT NULL DEFAULT ''")
         if "gerencia_catalogo" not in colunas:
             db.execute("ALTER TABLE usuarios ADD COLUMN gerencia_catalogo INTEGER NOT NULL DEFAULT 0")
     else:
         db.execute("ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS papel TEXT NOT NULL DEFAULT 'equipe'")
         db.execute("ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS ativo INTEGER NOT NULL DEFAULT 1")
+        db.execute("ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS nome_abreviado TEXT NOT NULL DEFAULT ''")
         db.execute("ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS gerencia_catalogo INTEGER NOT NULL DEFAULT 0")
     db.execute("CREATE TABLE IF NOT EXISTS sessoes (token TEXT PRIMARY KEY, login TEXT NOT NULL, expira BIGINT NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS materiais (chave TEXT PRIMARY KEY, nome TEXT NOT NULL, autor TEXT NOT NULL)")
@@ -241,10 +244,11 @@ def equipe(environ, db):
         if not acesso_inicial_liberado(db):
             raise Erro("401 Unauthorized", "O acesso inicial foi desativado. Entre com sua conta individual de administrador.")
         return {"login": login, "name": "Administrador", "admin": True}
-    usuario = executar(db, "SELECT nome, papel, ativo FROM usuarios WHERE login = ?", (login,)).fetchone()
+    usuario = executar(db, "SELECT nome, papel, ativo, nome_abreviado FROM usuarios WHERE login = ?", (login,)).fetchone()
     if not usuario or not usuario[2]:
         raise Erro("401 Unauthorized", "Conta indisponível.")
-    return {"login": login, "name": usuario[0], "admin": usuario[1] == "admin"}
+    return {"login": login, "name": usuario[0], "admin": usuario[1] == "admin",
+            "historyName": usuario[3] or usuario[0]}
 
 
 def texto(dados, chave, limite, obrigatorio=False):
@@ -492,6 +496,9 @@ def registrar(db, dados):
 
 
 def atualizar(db, protocolo, dados, autor=None):
+    if autor and "historyName" in autor:
+        autor = {**autor, "name": autor["historyName"]}
+        autor.pop("historyName")
     if isinstance(db, sqlite3.Connection):
         db.execute("BEGIN IMMEDIATE")
     pedido = buscar(db, protocolo, bloquear=True)
@@ -778,7 +785,7 @@ def nome_catalogo(dados, campo):
 
 
 def alterar_usuario(db, autor, login, dados):
-    linha = executar(db, "SELECT nome, papel, ativo, gerencia_catalogo FROM usuarios WHERE login = ?", (login,)).fetchone()
+    linha = executar(db, "SELECT nome, papel, ativo, gerencia_catalogo, nome_abreviado FROM usuarios WHERE login = ?", (login,)).fetchone()
     if not linha:
         raise Erro("404 Not Found", "Integrante não encontrado.")
     ativo = dados.get("active")
@@ -787,7 +794,9 @@ def alterar_usuario(db, autor, login, dados):
     gerenciar = dados.get("manageCatalog")
     if "manageCatalog" in dados and type(gerenciar) is not bool:
         raise Erro("400 Bad Request", "Permissão de catálogo inválida.")
-    if ativo is None and gerenciar is None and "password" not in dados:
+    nome = texto(dados, "name", 100, True) if "name" in dados else None
+    abreviado = texto(dados, "historyName", 60) if "historyName" in dados else None
+    if ativo is None and gerenciar is None and nome is None and abreviado is None and "password" not in dados:
         raise Erro("400 Bad Request", "Nenhuma alteração para salvar.")
     if ativo is False and login == autor["login"]:
         raise Erro("400 Bad Request", "Você não pode desativar a própria conta.")
@@ -799,12 +808,17 @@ def alterar_usuario(db, autor, login, dados):
             executar(db, "DELETE FROM tentativas WHERE chave = ?", ("usuario:" + login,))
     if gerenciar is not None:
         executar(db, "UPDATE usuarios SET gerencia_catalogo = ? WHERE login = ?", (int(gerenciar), login))
+    if nome is not None:
+        executar(db, "UPDATE usuarios SET nome = ? WHERE login = ?", (nome, login))
+    if abreviado is not None:
+        executar(db, "UPDATE usuarios SET nome_abreviado = ? WHERE login = ?", (abreviado, login))
     # A permissão de catálogo é conferida no banco a cada ação. Troca de senha
     # ou desativação mantém o comportamento anterior de encerrar sessões.
     if "password" in dados or ativo is not None:
         executar(db, "DELETE FROM sessoes WHERE login = ?", (login,))
     ativo_final = linha[2] if ativo is None else int(ativo)
-    return {"login": login, "name": linha[0], "role": linha[1], "active": bool(ativo_final),
+    return {"login": login, "name": linha[0] if nome is None else nome,
+            "historyName": linha[4] if abreviado is None else abreviado, "role": linha[1], "active": bool(ativo_final),
             "manageCatalog": linha[1] == "admin" or (bool(linha[3]) if gerenciar is None else gerenciar)}
 
 
@@ -837,10 +851,11 @@ def rotas(environ, metodo, caminho, avisos):
                 raise Erro("400 Bad Request", "Use um usuário com letras, números, ponto ou hífen, com pelo menos 3 caracteres.")
             senha = validar_senha(dados)
             nome = texto(dados, "name", 100, True)
+            abreviado = texto(dados, "historyName", 60)
             papel = texto(dados, "role", 10) or "equipe"
             if papel not in ("equipe", "admin"):
                 raise Erro("400 Bad Request", "Perfil inválido.")
-            resultado = executar(db, "INSERT INTO usuarios(login, nome, senha, papel) VALUES (?, ?, ?, ?) ON CONFLICT(login) DO NOTHING", (login, nome, senha_hash(senha), papel))
+            resultado = executar(db, "INSERT INTO usuarios(login, nome, senha, papel, nome_abreviado) VALUES (?, ?, ?, ?, ?) ON CONFLICT(login) DO NOTHING", (login, nome, senha_hash(senha), papel, abreviado))
             if resultado.rowcount == 0:
                 raise Erro("409 Conflict", "Este usuário já está cadastrado.")
             encerrou = papel == "admin" and autor["login"] == "administrador" and not acesso_inicial_liberado(db)
@@ -851,8 +866,8 @@ def rotas(environ, metodo, caminho, avisos):
             exigir_admin(environ, db)
             return "200 OK", [
                 {"login": row[0], "name": row[1], "role": row[2], "active": bool(row[3]),
-                 "manageCatalog": row[2] == "admin" or bool(row[4])}
-                for row in executar(db, "SELECT login, nome, papel, ativo, gerencia_catalogo FROM usuarios ORDER BY nome")
+                 "manageCatalog": row[2] == "admin" or bool(row[4]), "historyName": row[5]}
+                for row in executar(db, "SELECT login, nome, papel, ativo, gerencia_catalogo, nome_abreviado FROM usuarios ORDER BY nome")
             ]
         if metodo == "POST" and conta:
             autor = exigir_admin(environ, db)
