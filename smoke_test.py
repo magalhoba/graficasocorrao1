@@ -64,7 +64,7 @@ with tempfile.TemporaryDirectory() as pasta:
     assert call("POST", "/api/catalog", {"name":"Novo impresso"}, True)[0] == 201
     assert call("POST", "/api/catalog", {"name":"NOVO IMPRESSO"}, True)[0] == 409
     catalogo = json.loads(call("GET", "/api/catalog")[1])
-    assert "Novo impresso" in catalogo and "CIRURGIA SEGURA" in catalogo and len(catalogo) == len(app.IMPRESSOS_BASE) + 1
+    assert "NOVO IMPRESSO" in catalogo and "CIRURGIA SEGURA" in catalogo and len(catalogo) == len(app.IMPRESSOS_BASE) + 1
     # Funcionário da gráfica não edita nem apaga impressos (a API recusa, não só a tela).
     assert call("POST", "/api/catalog/edit", {"name":"Novo impresso", "newName":"Outro"}, True)[0] == 403
     assert call("POST", "/api/catalog/delete", {"name":"Novo impresso"}, True)[0] == 403
@@ -77,7 +77,31 @@ with tempfile.TemporaryDirectory() as pasta:
     assert call("POST", "/api/catalog/delete", {"name":"CIRURGIA SEGURA"}, True)[0] == 200
     assert call("POST", "/api/catalog/delete", {"name":"CIRURGIA SEGURA"}, True)[0] == 404
     catalogo = json.loads(call("GET", "/api/catalog")[1])
-    assert "IMPRESSO CORRIGIDO" in catalogo and "Novo impresso" not in catalogo and "CIRURGIA SEGURA" not in catalogo
+    assert "IMPRESSO CORRIGIDO" in catalogo and "NOVO IMPRESSO" not in catalogo and "CIRURGIA SEGURA" not in catalogo
+    # A permissão não dá acesso a relatórios ou a outros usuários.
+    admin_catalogo = auth
+    assert call("POST", "/api/users/maria", {"manageCatalog":"sim"}, True)[0] == 400
+    assert call("POST", "/api/users/maria", {"manageCatalog":True}, True)[0] == 200
+    auth = employee_auth
+    assert call("GET", "/api/users", staff=True)[0] == 403
+    assert call("GET", "/api/reports", staff=True)[0] == 403
+    assert call("POST", "/api/users/maria", {"manageCatalog":False}, True)[0] == 403
+    assert call("POST", "/api/catalog", {"name":"Modelo de recepção"}, True)[0] == 201
+    assert json.loads(call("POST", "/api/catalog/edit", {"name":"Modelo de recepção","newName":"Requisição revisada"}, True)[1])["name"] == "REQUISIÇÃO REVISADA"
+    assert call("POST", "/api/catalog/delete", {"name":"Requisição revisada"}, True)[0] == 200
+    assert json.loads(call("POST", "/api/login", {"login":"maria","password":user["password"]})[1])["manageCatalog"] is True
+    auth = admin_catalogo
+    assert call("POST", "/api/users/maria", {"manageCatalog":False}, True)[0] == 200
+    auth = employee_auth
+    assert call("POST", "/api/catalog/edit", {"name":"Impresso corrigido","newName":"Outro"}, True)[0] == 403
+    auth = admin_catalogo
+    # Caixa alta preserva chaves e autor, e só executa uma vez.
+    with app.banco() as db:
+        app.executar(db, "INSERT INTO materiais VALUES (?, ?, ?)", ("ficha avulsa fictícia","Ficha avulsa fictícia","gestora"))
+        assert app.padronizar_catalogo_caixa_alta(db)
+        assert app.executar(db, "SELECT nome, autor FROM materiais WHERE chave = ?", ("ficha avulsa fictícia",)).fetchone() == ("FICHA AVULSA FICTÍCIA","gestora")
+        assert not app.padronizar_catalogo_caixa_alta(db)
+        app.executar(db, "DELETE FROM materiais WHERE chave = ?", ("ficha avulsa fictícia",))
     # O impresso apagado não volta sozinho (a lista inicial só é gravada uma vez).
     assert "CIRURGIA SEGURA" not in json.loads(call("GET", "/api/catalog")[1])
     auth = employee_auth

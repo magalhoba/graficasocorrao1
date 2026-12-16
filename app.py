@@ -90,6 +90,7 @@ def inicializar_postgres(db):
             )""")
             criar_tabelas_equipe(db)
             migrar_catalogo_oficial(db)
+            migrar_catalogo_caixa_alta(db)
         _schema_ready = True
 
 
@@ -120,9 +121,12 @@ def criar_tabelas_equipe(db):
             db.execute("ALTER TABLE usuarios ADD COLUMN papel TEXT NOT NULL DEFAULT 'equipe'")
         if "ativo" not in colunas:
             db.execute("ALTER TABLE usuarios ADD COLUMN ativo INTEGER NOT NULL DEFAULT 1")
+        if "gerencia_catalogo" not in colunas:
+            db.execute("ALTER TABLE usuarios ADD COLUMN gerencia_catalogo INTEGER NOT NULL DEFAULT 0")
     else:
         db.execute("ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS papel TEXT NOT NULL DEFAULT 'equipe'")
         db.execute("ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS ativo INTEGER NOT NULL DEFAULT 1")
+        db.execute("ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS gerencia_catalogo INTEGER NOT NULL DEFAULT 0")
     db.execute("CREATE TABLE IF NOT EXISTS sessoes (token TEXT PRIMARY KEY, login TEXT NOT NULL, expira BIGINT NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS materiais (chave TEXT PRIMARY KEY, nome TEXT NOT NULL, autor TEXT NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS tentativas (chave TEXT PRIMARY KEY, falhas INTEGER NOT NULL, inicio BIGINT NOT NULL, bloqueado_ate BIGINT NOT NULL)")
@@ -223,7 +227,8 @@ def autenticar(db, dados, ip=""):
     token = secrets.token_urlsafe(32)
     executar(db, "DELETE FROM sessoes WHERE expira < ?", (int(time.time()),))
     executar(db, "INSERT INTO sessoes VALUES (?, ?, ?)", (hashlib.sha256(token.encode()).hexdigest(), login, int(time.time()) + 28800))
-    return {"token": token, "login": login, "name": nome, "admin": papel == "admin"}
+    return {"token": token, "login": login, "name": nome, "admin": papel == "admin",
+            "manageCatalog": pode_gerenciar_catalogo(db, {"login": login, "admin": papel == "admin"})}
 
 
 def equipe(environ, db):
@@ -277,6 +282,34 @@ def migrar_catalogo_oficial(db):
         return False
     db.execute("LOCK TABLE materiais IN SHARE ROW EXCLUSIVE MODE")
     return trocar_catalogo_conferido(db)
+
+
+CATALOGO_CAIXA_ALTA_BACKUP = "catalogo_backup_caixa_alta_20261216"
+
+
+def migrar_catalogo_caixa_alta(db):
+    if os.environ.get("VERCEL") != "1" or os.environ.get("VERCEL_ENV") != "production":
+        return False
+    if executar(db, "SELECT 1 FROM configuracao WHERE chave = ?", (CATALOGO_CAIXA_ALTA_BACKUP,)).fetchone():
+        return False
+    db.execute("LOCK TABLE materiais IN SHARE ROW EXCLUSIVE MODE")
+    return padronizar_catalogo_caixa_alta(db)
+
+
+def padronizar_catalogo_caixa_alta(db):
+    if executar(db, "SELECT 1 FROM configuracao WHERE chave = ?", (CATALOGO_CAIXA_ALTA_BACKUP,)).fetchone():
+        return False
+    anterior = executar(db, "SELECT chave, nome, autor FROM materiais ORDER BY chave").fetchall()
+    novos = [(chave, nome.upper(), nome) for chave, nome, _ in anterior]
+    # Os nomes conservam a mesma chave. Se houver algo incompatível, mantém a lista intacta.
+    if not all(len(novo) <= 160 and novo.casefold() == chave for chave, novo, _ in novos):
+        return False
+    executar(db, "INSERT INTO configuracao (chave, valor) VALUES (?, ?)",
+             (CATALOGO_CAIXA_ALTA_BACKUP, json.dumps(anterior, ensure_ascii=False)))
+    for chave, novo, original in novos:
+        if novo != original:
+            executar(db, "UPDATE materiais SET nome = ? WHERE chave = ?", (novo, chave))
+    return True
 
 
 def trocar_catalogo_conferido(db):
@@ -729,14 +762,32 @@ def validar_senha(dados):
     return senha
 
 
+def pode_gerenciar_catalogo(db, autor):
+    if autor["admin"]:
+        return True
+    permissao = executar(db, "SELECT gerencia_catalogo FROM usuarios WHERE login = ? AND ativo = 1",
+                        (autor["login"],)).fetchone()
+    return bool(permissao and permissao[0])
+
+
+def nome_catalogo(dados, campo):
+    nome = texto(dados, campo, 160, True).upper()
+    if len(nome) > 160:
+        raise Erro("400 Bad Request", "O nome do impresso deve ter até 160 caracteres.")
+    return nome
+
+
 def alterar_usuario(db, autor, login, dados):
-    linha = executar(db, "SELECT nome, papel, ativo FROM usuarios WHERE login = ?", (login,)).fetchone()
+    linha = executar(db, "SELECT nome, papel, ativo, gerencia_catalogo FROM usuarios WHERE login = ?", (login,)).fetchone()
     if not linha:
         raise Erro("404 Not Found", "Integrante não encontrado.")
     ativo = dados.get("active")
     if ativo is not None and type(ativo) is not bool:
         raise Erro("400 Bad Request", "Situação inválida.")
-    if ativo is None and "password" not in dados:
+    gerenciar = dados.get("manageCatalog")
+    if "manageCatalog" in dados and type(gerenciar) is not bool:
+        raise Erro("400 Bad Request", "Permissão de catálogo inválida.")
+    if ativo is None and gerenciar is None and "password" not in dados:
         raise Erro("400 Bad Request", "Nenhuma alteração para salvar.")
     if ativo is False and login == autor["login"]:
         raise Erro("400 Bad Request", "Você não pode desativar a própria conta.")
@@ -746,10 +797,15 @@ def alterar_usuario(db, autor, login, dados):
         executar(db, "UPDATE usuarios SET ativo = ? WHERE login = ?", (int(ativo), login))
         if ativo:
             executar(db, "DELETE FROM tentativas WHERE chave = ?", ("usuario:" + login,))
-    # Troca de senha ou desativação encerra as sessões abertas dessa conta.
-    executar(db, "DELETE FROM sessoes WHERE login = ?", (login,))
+    if gerenciar is not None:
+        executar(db, "UPDATE usuarios SET gerencia_catalogo = ? WHERE login = ?", (int(gerenciar), login))
+    # A permissão de catálogo é conferida no banco a cada ação. Troca de senha
+    # ou desativação mantém o comportamento anterior de encerrar sessões.
+    if "password" in dados or ativo is not None:
+        executar(db, "DELETE FROM sessoes WHERE login = ?", (login,))
     ativo_final = linha[2] if ativo is None else int(ativo)
-    return {"login": login, "name": linha[0], "role": linha[1], "active": bool(ativo_final)}
+    return {"login": login, "name": linha[0], "role": linha[1], "active": bool(ativo_final),
+            "manageCatalog": linha[1] == "admin" or (bool(linha[3]) if gerenciar is None else gerenciar)}
 
 
 def api(environ, metodo, caminho):
@@ -794,8 +850,9 @@ def rotas(environ, metodo, caminho, avisos):
         if metodo == "GET" and caminho == "/api/users":
             exigir_admin(environ, db)
             return "200 OK", [
-                {"login": row[0], "name": row[1], "role": row[2], "active": bool(row[3])}
-                for row in executar(db, "SELECT login, nome, papel, ativo FROM usuarios ORDER BY nome")
+                {"login": row[0], "name": row[1], "role": row[2], "active": bool(row[3]),
+                 "manageCatalog": row[2] == "admin" or bool(row[4])}
+                for row in executar(db, "SELECT login, nome, papel, ativo, gerencia_catalogo FROM usuarios ORDER BY nome")
             ]
         if metodo == "POST" and conta:
             autor = exigir_admin(environ, db)
@@ -877,14 +934,15 @@ def rotas(environ, metodo, caminho, avisos):
             return "200 OK", [row[0] for row in db.execute("SELECT nome FROM materiais ORDER BY nome")]
         if metodo == "POST" and caminho == "/api/catalog":
             autor = equipe(environ, db)
-            nome = texto(corpo(environ), "name", 160, True)
+            nome = nome_catalogo(corpo(environ), "name")
             resultado = executar(db, "INSERT INTO materiais VALUES (?, ?, ?) ON CONFLICT(chave) DO NOTHING", (nome.casefold(), nome, autor["login"]))
             if resultado.rowcount == 0:
                 raise Erro("409 Conflict", "Este impresso já está cadastrado.")
             return "201 Created", {"name": nome}
         if metodo == "POST" and caminho in ("/api/catalog/edit", "/api/catalog/delete"):
-            # Só o administrador altera ou apaga impressos; a equipe apenas adiciona.
-            exigir_admin(environ, db, "Apenas o administrador pode editar ou apagar impressos do catálogo.")
+            autor = equipe(environ, db)
+            if not pode_gerenciar_catalogo(db, autor):
+                raise Erro("403 Forbidden", "Sua conta não tem permissão para editar ou apagar impressos.")
             dados = corpo(environ)
             atual = texto(dados, "name", 160, True)
             if not executar(db, "SELECT 1 FROM materiais WHERE chave = ?", (atual.casefold(),)).fetchone():
@@ -894,10 +952,11 @@ def rotas(environ, metodo, caminho, avisos):
             if caminho == "/api/catalog/delete":
                 executar(db, "DELETE FROM materiais WHERE chave = ?", (atual.casefold(),))
                 return "200 OK", {"name": atual}
-            novo = texto(dados, "newName", 160, True)
+            novo = nome_catalogo(dados, "newName")
             if novo.casefold() != atual.casefold() and executar(db, "SELECT 1 FROM materiais WHERE chave = ?", (novo.casefold(),)).fetchone():
                 raise Erro("409 Conflict", "Já existe outro impresso com esse nome.")
-            executar(db, "UPDATE materiais SET chave = ?, nome = ? WHERE chave = ?", (novo.casefold(), novo, atual.casefold()))
+            executar(db, "UPDATE materiais SET chave = ?, nome = ?, autor = ? WHERE chave = ?",
+                     (novo.casefold(), novo, autor["login"], atual.casefold()))
             return "200 OK", {"name": novo}
         if (metodo == "GET" and caminho == "/api/queue") or (metodo == "POST" and correspondencia):
             autor = equipe(environ, db)

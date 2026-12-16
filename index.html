@@ -283,7 +283,7 @@ body.login-mode #queue h2{font-size:1.4rem}
 <p id="delivery-period-hint" class="muted" aria-live="polite"></p>
 </fieldset>
 <p class="muted" id="count" aria-live="polite"></p><div id="orders" class="orders"></div></div>
-<div id="staff-settings" role="tabpanel" aria-labelledby="tab-settings" hidden><div class="team-panel"><h3>Avisos de novos pedidos</h3><p class="muted">Com as notificações ativadas, este aparelho recebe aviso de pedido novo mesmo com o app ou o navegador fechado. Com a página aberta, a fila também é conferida a cada 30 segundos, com som e destaque na tela.</p><p id="alert-status" aria-live="polite"></p><div class="actions"><button type="button" class="primary" id="enable-alerts">Ativar notificações</button><button type="button" id="test-alert">Testar aviso</button><button type="button" id="disable-alerts" hidden>Desligar avisos neste aparelho</button></div><label class="check"><input type="checkbox" id="alert-sound"> Tocar som quando chegar pedido</label></div><div class="team-panel"><h3>Adicionar impresso ao catálogo</h3><form id="add-material" class="grid"><label>Nome do impresso<input name="name" required maxlength="160"></label><div class="actions"><button class="primary">Adicionar impresso</button></div></form></div><div id="catalog-admin" class="team-panel" hidden><h3>Impressos cadastrados</h3><p class="muted">Só o administrador pode corrigir o nome ou apagar um impresso. Pedidos já feitos continuam com o nome que tinham quando foram enviados.</p><label class="catalog-search">Buscar impresso<input id="catalog-admin-search" type="search" placeholder="Digite parte do nome"></label><p class="muted" id="catalog-admin-count" aria-live="polite"></p><div id="catalog-admin-list" class="team-list catalog-admin-list"></div></div>
+<div id="staff-settings" role="tabpanel" aria-labelledby="tab-settings" hidden><div class="team-panel"><h3>Avisos de novos pedidos</h3><p class="muted">Com as notificações ativadas, este aparelho recebe aviso de pedido novo mesmo com o app ou o navegador fechado. Com a página aberta, a fila também é conferida a cada 30 segundos, com som e destaque na tela.</p><p id="alert-status" aria-live="polite"></p><div class="actions"><button type="button" class="primary" id="enable-alerts">Ativar notificações</button><button type="button" id="test-alert">Testar aviso</button><button type="button" id="disable-alerts" hidden>Desligar avisos neste aparelho</button></div><label class="check"><input type="checkbox" id="alert-sound"> Tocar som quando chegar pedido</label></div><div class="team-panel"><h3>Adicionar impresso ao catálogo</h3><form id="add-material" class="grid"><label>Nome do impresso<input name="name" required maxlength="160"></label><div class="actions"><button class="primary">Adicionar impresso</button></div></form></div><div id="catalog-admin" class="team-panel" hidden><h3>Impressos cadastrados</h3><p class="muted">Quem tem permissão de catálogo pode corrigir ou apagar impressos. Pedidos anteriores mantêm os nomes originais.</p><label class="catalog-search">Buscar impresso<input id="catalog-admin-search" type="search" placeholder="Digite parte do nome"></label><p class="muted" id="catalog-admin-count" aria-live="polite"></p><div id="catalog-admin-list" class="team-list catalog-admin-list"></div></div>
 <div id="user-panel" class="team-panel" hidden><h3>Cadastrar integrante da equipe</h3><form id="add-user" class="grid"><label>Nome completo<input name="name" required maxlength="100" autocomplete="off"></label><label>Usuário<input name="login" required pattern="[a-zA-Z0-9._-]{3,80}" maxlength="80" autocomplete="off"></label><label>Perfil<select name="role"><option value="equipe">Equipe da gráfica</option><option value="admin">Administrador</option></select></label><label>Senha individual<input name="password" type="password" required minlength="6" maxlength="10" pattern="[A-Za-z0-9]{6,10}" title="De 6 a 10 letras (A–Z) e/ou números, sem espaços ou símbolos" aria-describedby="team-password-hint" autocomplete="new-password"><small id="team-password-hint" class="muted">De 6 a 10 letras (A–Z), números ou os dois.</small></label><div class="actions"><button class="primary">Cadastrar integrante</button></div></form><h3>Integrantes da equipe</h3><p class="muted">Desative quem saiu da gráfica e troque a senha de quem esqueceu. As duas ações encerram o acesso aberto da pessoa.</p><div id="team-list" class="team-list" aria-live="polite"></div></div></div><div id="staff-reports" role="tabpanel" aria-labelledby="tab-reports" hidden>
 <p class="muted">Indicadores dos pedidos registrados neste sistema. Solicitações e entregas são apresentadas separadamente.</p>
 <div class="report-filters"><label>Mês<select id="report-month"><option value="">Todos</option></select></label><label>Ano<select id="report-year"><option value="">Todos</option></select></label><label>Setor<select id="report-sector"><option value="">Todos</option></select></label><label>Turno<select id="report-shift"><option value="">Todos</option><option>Manhã</option><option>Tarde</option><option>Noite</option></select></label></div>
@@ -1486,7 +1486,7 @@ $('staff-access').addEventListener('submit', async (event) => {
     authorization = 'Bearer ' + staffUser.token;
     $('staff-name').textContent = 'Olá, ' + staffUser.name;
     $('user-panel').hidden = !staffUser.admin;
-    $('catalog-admin').hidden = !staffUser.admin;
+    $('catalog-admin').hidden = !(staffUser.admin || staffUser.manageCatalog);
     $('tab-reports').hidden = !staffUser.admin;
     unlockAudio();
     await refreshQueue();
@@ -1515,7 +1515,7 @@ async function selectStaffTab(tab) {
   }
   $('queue-title').textContent = {requests:'Solicitações',settings:'Ajustes',reports:'Relatórios'}[tab];
   if (tab === 'settings' && staffUser?.admin) loadTeam().catch(report);
-  if (tab === 'settings' && staffUser?.admin) loadCatalog().catch(report);
+  if (tab === 'settings' && (staffUser?.admin || staffUser?.manageCatalog)) loadCatalog().catch(report);
   if (tab === 'reports') {
     try {
       reportData = await api('/api/reports', {staff:true});
@@ -1618,10 +1618,9 @@ async function loadCatalog() {
   renderCatalog();
   renderCatalogAdmin();
 }
-// Edição e remoção de impressos: só aparece para administrador. A API também recusa
-// esses pedidos de quem não é administrador, então esconder os botões não é a única proteção.
+// Gestão de impressos usa uma permissão própria, também conferida pela API.
 function renderCatalogAdmin() {
-  if (!staffUser?.admin) { $('catalog-admin-list').replaceChildren(); return; }
+  if (!(staffUser?.admin || staffUser?.manageCatalog)) { $('catalog-admin-list').replaceChildren(); return; }
   const words = normalizeSearch($('catalog-admin-search').value).split(/\s+/);
   const matching = catalog.materials.filter((name) => words.every((word) => normalizeSearch(name).includes(word)));
   $('catalog-admin-count').textContent = matching.length === 1 ? '1 impresso' : matching.length + ' impressos';
@@ -1662,7 +1661,7 @@ function catalogAdminItem(name) {
   }
   form.addEventListener('submit', event => {
     event.preventDefault();
-    const novo = input.value.trim();
+    const novo = input.value.trim().toLocaleUpperCase('pt-BR');
     if (!novo || novo === name) { form.hidden = true; return; }
     send('/api/catalog/edit', {name, newName:novo}, 'Impresso renomeado para "' + novo + '".');
   });
@@ -1725,6 +1724,15 @@ function teamMember(member) {
   const save = element('button','Salvar senha','primary');
   form.append(input, save);
   actions.append(change, toggle);
+  if (member.role !== 'admin') {
+    const catalogAccess = element('button', member.manageCatalog ? 'Remover gestão de impressos' : 'Permitir gestão de impressos');
+    catalogAccess.type = 'button';
+    catalogAccess.setAttribute('aria-label', catalogAccess.textContent + ' para ' + member.name);
+    catalogAccess.addEventListener('click', () => update({manageCatalog:!member.manageCatalog},
+      member.manageCatalog ? 'Permissão de catálogo removida de ' + member.name + '.' :
+        member.name + ' já pode editar e apagar impressos. Peça para sair e entrar de novo para aparecerem os controles.'));
+    actions.append(catalogAccess);
+  }
   card.append(header, actions, form);
   change.addEventListener('click', () => { form.hidden = !form.hidden; if (!form.hidden) input.focus(); });
   async function update(data, message) {
