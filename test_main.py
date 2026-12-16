@@ -50,7 +50,7 @@ with tempfile.TemporaryDirectory() as pasta:
     assert chamar("GET", "/api/queue")[0] == 401
     assert chamar("GET", "/api/queue", token=token)[0] == 200
     assert chamar("GET", "/api/reports", token=token)[0] == 200
-    usuario = {"login": "joana", "name": "Joana", "password": "senha-individual-123"}
+    usuario = {"login": "joana", "name": "Joana", "password": "Equipe9A"}
     assert chamar("POST", "/api/users", usuario, token)[0] == 201
     assert chamar("POST", "/api/catalog", {"name": "Impresso via Flask"}, token)[0] == 201
 

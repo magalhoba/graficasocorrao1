@@ -723,9 +723,9 @@ def exigir_admin(environ, db, mensagem="Apenas administradores podem gerenciar a
 
 
 def validar_senha(dados):
-    senha = texto(dados, "password", 200, True)
-    if len(senha) < 10:
-        raise Erro("400 Bad Request", "Use uma senha de pelo menos 10 caracteres.")
+    senha = dados.get("password")
+    if not isinstance(senha, str) or not re.fullmatch(r"[A-Za-z0-9]{6,10}", senha):
+        raise Erro("400 Bad Request", "Use de 6 a 10 caracteres: letras (A–Z), números ou os dois, sem espaços ou símbolos.")
     return senha
 
 

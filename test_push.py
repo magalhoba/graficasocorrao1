@@ -137,10 +137,10 @@ with tempfile.TemporaryDirectory() as pasta:
     assert chamar("GET", "/api/push/key")[1] == chave1
 
     token = chamar("POST", "/api/login", {"login": "administrador", "password": "teste-local"})[1]["token"]
-    assert chamar("POST", "/api/users", {"login": "joana", "name": "Joana", "password": "senha-individual-123"}, token)[0] == 201
-    assert chamar("POST", "/api/users", {"login": "pedro", "name": "Pedro", "password": "senha-individual-456"}, token)[0] == 201
-    token_joana = chamar("POST", "/api/login", {"login": "joana", "password": "senha-individual-123"})[1]["token"]
-    token_pedro = chamar("POST", "/api/login", {"login": "pedro", "password": "senha-individual-456"})[1]["token"]
+    assert chamar("POST", "/api/users", {"login": "joana", "name": "Joana", "password": "Equipe9A"}, token)[0] == 201
+    assert chamar("POST", "/api/users", {"login": "pedro", "name": "Pedro", "password": "LetrasABC"}, token)[0] == 201
+    token_joana = chamar("POST", "/api/login", {"login": "joana", "password": "Equipe9A"})[1]["token"]
+    token_pedro = chamar("POST", "/api/login", {"login": "pedro", "password": "LetrasABC"})[1]["token"]
 
     equipe_joana, equipe_pedro, setor, setor_antigo = (Aparelho(n) for n in ("joana", "pedro", "setor", "antigo"))
     for aparelho in (equipe_joana, equipe_pedro, setor, setor_antigo):
