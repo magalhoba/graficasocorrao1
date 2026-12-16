@@ -277,7 +277,7 @@ body.login-mode #queue h2{font-size:1.4rem}
 <fieldset id="delivery-period" class="delivery-period" hidden>
 <legend>Data da entrega</legend>
 <label>Período<select id="delivery-mode"><option value="recent">Últimos 15 dias</option><option value="month">Escolher mês</option><option value="range">Escolher datas</option></select></label>
-<label id="delivery-month-label" hidden>Mês da entrega<input id="delivery-month" type="month"></label>
+<label id="delivery-month-label" hidden>Mês da entrega<select id="delivery-month" aria-describedby="delivery-period-hint"><option value="">Selecione o mês</option></select></label>
 <label id="delivery-from-label" hidden>De<input id="delivery-from" type="date"></label>
 <label id="delivery-to-label" hidden>Até<input id="delivery-to" type="date"></label>
 <p id="delivery-period-hint" class="muted" aria-live="polite"></p>
@@ -1163,15 +1163,47 @@ function requestedDeliveryDates(mode, month, from, to, now = Date.now()) {
   }
   return recentDeliveryDates(now);
 }
+function deliveredDay(order) {
+  if (order.state !== 'Entregue') return '';
+  const event = (order.history || []).findLast(item => item.state === 'Entregue');
+  return deliveryDay(event?.time);
+}
 function matchesDelivery(order, dates) {
-  if (!dates || order.state !== 'Entregue') return false;
-  const history = order.history || [];
-  const event = history.findLast(item => item.state === 'Entregue');
-  const day = deliveryDay(event?.time);
+  if (!dates) return false;
+  const day = deliveredDay(order);
   return Boolean(day) && day >= dates.start && day <= dates.end;
 }
+const deliveryMonthFormat = new Intl.DateTimeFormat('pt-BR', {timeZone:'UTC', month:'long', year:'numeric'});
+function deliveryMonths(list, now = Date.now()) {
+  const [year,month] = deliveryDay(now).split('-').map(Number);
+  // Mês atual e os 11 anteriores, mais qualquer mês com entrega no histórico.
+  const months = new Set(Array.from({length:12}, (_,i) =>
+    new Date(Date.UTC(year,month-1-i,1)).toISOString().slice(0,7)));
+  for (const order of list) {
+    const day = deliveredDay(order);
+    if (day) months.add(day.slice(0,7));
+  }
+  return [...months].sort().reverse();
+}
+function updateDeliveryMonths() {
+  const select = $('delivery-month');
+  const months = deliveryMonths(orders);
+  const values = Array.from(select.options).slice(1).map(option => option.value);
+  if (months.length === values.length && months.every((value,i) => value === values[i])) return;
+  const selected = select.value;
+  const options = months.map(value => {
+    const label = deliveryMonthFormat.format(new Date(value + '-01T00:00:00Z'));
+    const option = element('option', label.charAt(0).toUpperCase() + label.slice(1));
+    option.value = value;
+    return option;
+  });
+  select.replaceChildren(select.options[0], ...options);
+  select.value = months.includes(selected) ? selected : '';
+}
 function chosenDeliveryDates() {
-  return requestedDeliveryDates($('delivery-mode').value, $('delivery-month').value, $('delivery-from').value, $('delivery-to').value);
+  const mode = $('delivery-mode').value;
+  if (mode === 'month') updateDeliveryMonths();
+  return requestedDeliveryDates(mode, $('delivery-month').value, $('delivery-from').value, $('delivery-to').value);
 }
 function showDeliveryPeriod(active, dates) {
   $('delivery-period').hidden = !active;
@@ -1247,8 +1279,8 @@ function renderMetrics(list, dates = $('filter').value === 'Entregue' ? chosenDe
   const delivered = list.filter(order => matchesDelivery(order, dates)).length;
   const current = $('filter').value;
   $('metrics').replaceChildren(...[
-    [waiting, 'aguardando', 'waiting'],
     [unreceived, 'sem recebimento', 'unreceived'],
+    [waiting, 'aguardando', 'waiting'],
     [producing, 'em produção', 'Em produção'],
     [ready, ready === 1 ? 'pronto' : 'prontos', 'Pronto para retirada'],
     [delivered, delivered === 1 ? 'entregue' : 'entregues', 'Entregue']
