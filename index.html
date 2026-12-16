@@ -77,6 +77,14 @@ button.primary{background:var(--green);border-color:var(--green);color:#fff;box-
 .request-item .item-full-name{display:block;margin-top:.35rem;font-size:.82rem;font-weight:550;line-height:1.35;color:var(--muted);overflow-wrap:anywhere}
 .request-item .item-full-name[hidden]{display:none}
 .request-item{position:relative}
+.map-request-fields{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}
+.map-request-fields p{grid-column:1/-1;margin:0}
+.map-request-fields[hidden]{display:none}
+.request-item.is-map>.remove-item{grid-row:1;grid-column:-2/-1}
+.request-item.is-map>label:first-child{grid-column:1/-2}
+.map-production{min-width:0;display:grid;gap:.5rem}
+.map-breakdown{display:block}
+@media(max-width:480px){.map-request-fields{grid-template-columns:1fr}.request-item.is-map>.remove-item{grid-row:auto;grid-column:1/-1}.request-item.is-map>label:first-child{grid-column:1/-1}}
 .material-suggestions{position:absolute;left:.5rem;right:.5rem;z-index:30;margin:0;padding:.35rem;list-style:none;max-height:min(22rem,60vh);overflow-y:auto;overscroll-behavior:contain;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 32px #151a2d2e}
 .material-suggestions[hidden]{display:none}
 .material-suggestions li{margin:0;padding:.7rem .8rem;border-radius:10px;font-size:.95rem;line-height:1.35;color:var(--ink);white-space:normal;overflow-wrap:anywhere;cursor:pointer}
@@ -520,7 +528,7 @@ function materialSuggestions(row, input) {
     close();
     input.dispatchEvent(new Event('input'));
     input.dispatchEvent(new Event('change'));
-    const quantity = row.querySelector('.item-quantity');
+    const quantity = row.querySelector(isMapMaterial(name) ? '.map-covers' : '.item-quantity');
     if (quantity && !quantity.value) quantity.focus();
   };
   const open = () => {
@@ -562,6 +570,53 @@ function materialSuggestions(row, input) {
   });
   return list;
 }
+const mapNumber = new Intl.NumberFormat('pt-BR');
+function isMapMaterial(material) {
+  return /^MAPAS?(?:$|[^\p{L}\p{N}_])/iu.test(material.trim());
+}
+function countInput(min, max, value = '') {
+  const input = element('input', '');
+  input.type = 'number'; input.min = String(min); input.max = String(max); input.step = '1';
+  input.inputMode = 'numeric'; input.value = String(value); input.defaultValue = input.value;
+  return input;
+}
+function inputCount(input) { return input.value === '' ? NaN : Number(input.value); }
+function validCount(input) {
+  const value = inputCount(input);
+  return Number.isInteger(value) && value >= Number(input.min) && value <= Number(input.max);
+}
+function requestItem(row) {
+  const material = row.querySelector('.item-material').value.trim();
+  if (!isMapMaterial(material)) return {material, quantity:inputCount(row.querySelector('.item-quantity'))};
+  return {material, covers:inputCount(row.querySelector('.map-covers')),
+    sheetsPerCover:inputCount(row.querySelector('.map-sheets-per-cover'))};
+}
+function validRequestItem(item) {
+  if (!item.material) return false;
+  if (!isMapMaterial(item.material)) return Number.isInteger(item.quantity) && item.quantity >= 1 && item.quantity <= 1000000;
+  return [item.covers, item.sheetsPerCover].every(n => Number.isInteger(n) && n >= 1)
+    && item.covers * (1 + item.sheetsPerCover) <= 1000000;
+}
+function mapParts(parts) {
+  return mapNumber.format(parts.covers) + ' capas + ' + mapNumber.format(parts.sheets) + ' folhas internas' +
+    (Number.isInteger(parts.sheetsPerCover) ? ' (' + mapNumber.format(parts.sheetsPerCover) + ' por capa)' : '');
+}
+function productionInput(item) {
+  const total = Number.isInteger(item.printed) ? item.printed : item.quantity;
+  if (!item.map) {
+    const i = countInput(0, item.quantity, total);
+    return {node:field('Vai imprimir · ' + item.material + ' (solicitado ' + mapNumber.format(item.quantity) + ')', i),
+      fields:[i], read:() => inputCount(i), total:() => inputCount(i)};
+  }
+  const current = item.printedMap || item.map;
+  const covers = countInput(0, item.map.covers, current.covers);
+  const sheets = countInput(0, item.map.sheets, current.sheets);
+  const group = element('fieldset', '', 'map-production');
+  group.append(element('legend', item.material), element('p', 'Solicitado: ' + mapParts(item.map), 'muted'),
+    field('Capas a imprimir', covers), field('Folhas internas a imprimir (total)', sheets));
+  return {node:group, fields:[covers,sheets], read:() => ({covers:inputCount(covers),sheets:inputCount(sheets)}),
+    total:() => inputCount(covers) + inputCount(sheets)};
+}
 function addItemRow() {
   const row = element('div', '', 'request-item');
   const material = element('input', '');
@@ -593,7 +648,38 @@ function addItemRow() {
   material.addEventListener('change', showFullName);
   const materialField = field('Impresso', material);
   materialField.append(fullName);
-  row.append(materialField, field('Quantidade', quantity), remove, materialSuggestions(row, material));
+  const quantityField = field('Quantidade', quantity);
+  const covers = countInput(1, 1000000);
+  const sheets = countInput(1, 1000000);
+  covers.className = 'map-covers';
+  sheets.className = 'map-sheets-per-cover';
+  const mapFields = element('div', '', 'map-request-fields');
+  const total = element('p', '', 'muted');
+  total.setAttribute('aria-live', 'polite');
+  mapFields.append(field('Quantidade de capas', covers), field('Folhas internas por capa', sheets), total);
+  function updateMapTotal() {
+    const item = {material:material.value,covers:inputCount(covers),sheetsPerCover:inputCount(sheets)};
+    const map = isMapMaterial(material.value);
+    total.textContent = map && validRequestItem(item) ? mapNumber.format(item.covers * (1 + item.sheetsPerCover)) +
+      ' impressos no total: ' + mapParts({...item,sheets:item.covers * item.sheetsPerCover}) + '.' : '';
+    sheets.setCustomValidity(map && validCount(covers) && validCount(sheets) && !validRequestItem(item)
+      ? 'O total de capas e folhas internas não pode ultrapassar 1.000.000.' : '');
+  }
+  function updateItemType() {
+    const map = isMapMaterial(material.value);
+    row.classList.toggle('is-map', map);
+    quantityField.hidden = map; quantity.disabled = map; quantity.required = !map;
+    mapFields.hidden = !map;
+    covers.disabled = sheets.disabled = !map;
+    covers.required = sheets.required = map;
+    updateMapTotal();
+  }
+  material.addEventListener('input', updateItemType);
+  material.addEventListener('change', updateItemType);
+  covers.addEventListener('input', updateMapTotal);
+  sheets.addEventListener('input', updateMapTotal);
+  row.append(materialField, quantityField, mapFields, remove, materialSuggestions(row, material));
+  updateItemType();
   $('request-items').append(row);
   remove.hidden = $('request-items').children.length === 1;
   for (const button of $('request-items').querySelectorAll('.remove-item')) button.hidden = $('request-items').children.length === 1;
@@ -638,8 +724,8 @@ $('request').addEventListener('submit', async (event) => {
   event.preventDefault();
   const data = Object.fromEntries(new FormData(event.currentTarget));
   for (const key of ['sector','requester','specs','reason']) data[key] = data[key].trim();
-  data.items = [...$('request-items').children].map(row => ({material:row.querySelector('.item-material').value.trim(),quantity:Number(row.querySelector('.item-quantity').value)}));
-  if (!data.sector || !data.requester || data.items.some(item => !item.material || !Number.isInteger(item.quantity) || item.quantity < 1) || (data.urgent && !data.reason)) {
+  data.items = [...$('request-items').children].map(requestItem);
+  if (!data.sector || !data.requester || data.items.some(item => !validRequestItem(item)) || (data.urgent && !data.reason)) {
     notice('Preencha setor, solicitante, impresso e, se houver urgência, a justificativa.');
     return;
   }
@@ -662,7 +748,7 @@ $('request').addEventListener('submit', async (event) => {
     $('send-pdf').dispatchEvent(new Event('change'));
     show('track');
     $('protocol').value = order.id;
-    $('result').replaceChildren(orderCard(order, false), followPanel(order));
+    $('result').replaceChildren(followPanel(order), orderCard(order, false));
     notice('Pedido registrado. Seu protocolo é ' + order.id + '.');
   } catch (error) {
     report(error);
@@ -702,6 +788,7 @@ function orderMilestones(order) {
 }
 function orderCard(order, staff) {
   const card = element('article', '', 'order');
+  if (staff) card.dataset.orderId = order.id;
   const heading = element('div', '', 'order-head');
   const title = element('div', '', 'order-title');
   const protocol = element('span', order.id, 'order-protocol');
@@ -747,7 +834,11 @@ function orderCard(order, staff) {
       amount.classList.add('printed-info');
       if (item.printed < item.quantity) amount.classList.add('printed-short');
     }
-    line.append(element('span', item.material), amount);
+    const detail = element('div', '');
+    detail.append(element('span', item.material));
+    if (item.map) detail.append(element('small', 'Solicitado: ' + mapParts(item.map), 'muted map-breakdown'));
+    if (item.printedMap) detail.append(element('small', 'Produção: ' + mapParts(item.printedMap), 'muted map-breakdown'));
+    line.append(detail, amount);
     itemList.append(line);
   }
   card.append(itemList);
@@ -786,8 +877,8 @@ function orderCard(order, staff) {
     receive.addEventListener('click', async () => {
       receive.disabled = true;
       try {
-        await api('/api/orders/' + order.id + '/status', {staff:true, data:{version:order.version, state:order.state, estimate:order.estimate, confirm:true}});
-        await refreshQueue();
+        const changed = await api('/api/orders/' + order.id + '/status', {staff:true, data:{version:order.version, state:order.state, estimate:order.estimate, confirm:true}});
+        showUpdatedOrder(order, changed);
         notice('Recebimento confirmado em seu nome.');
       } catch (error) { report(error); } finally { receive.disabled = false; }
     });
@@ -806,7 +897,13 @@ function historyLine(order, event, index) {
   const who = event.actor?.name || (first ? order.requester + (order.sector ? ' (' + order.sector + ')' : '') : '');
   const line = element('li', '');
   line.append(element('strong', label), document.createTextNode(' · ' + stamp(event.time)));
-  if (who) line.append(document.createTextNode(' · por '), element('strong', who, 'history-actor'));
+  if (event.state === 'Entregue') {
+    if (who) line.append(document.createTextNode(' · Entregue por: '), element('strong', who, 'history-actor'));
+    const recipient = order.delivery?.recipient;
+    if (recipient) line.append(document.createTextNode(' · Recebido por: '), element('strong', recipient, 'history-actor'));
+  } else if (who) {
+    line.append(document.createTextNode(' · por '), element('strong', who, 'history-actor'));
+  }
   if (note) line.append(document.createTextNode(' · ' + note));
   return line;
 }
@@ -859,8 +956,7 @@ function quickAction(order) {
     if (confirmButton) confirmButton.disabled = true;
     try {
       const changed = await api('/api/orders/' + order.id + '/status', {staff:true, data:{state:target, estimate:order.estimate, version:order.version, ...extra}});
-      orders = orders.map((item) => item.id === changed.id ? changed : item);
-      queue();
+      showUpdatedOrder(order, changed);
       notice(order.id + ' · ' + target + '.');
     } catch (error) {
       if (error.status === 409) {
@@ -880,20 +976,18 @@ function quickAction(order) {
   const form = element('form', '', 'quick-form');
   form.hidden = true;
   const producing = target === 'Em produção';
-  const inputs = items.map(item => {
-    const input = element('input', '');
-    const limit = producing || !Number.isInteger(item.printed) ? item.quantity : item.printed;
-    input.type = 'number'; input.min = '0'; input.max = String(limit); input.step = '1'; input.required = true;
-    input.value = String(producing && Number.isInteger(item.printed) ? item.printed : limit);
-    input.inputMode = 'numeric';
-    return input;
-  });
+  const production = producing ? items.map(productionInput) : [];
+  const inputs = producing ? production.flatMap(control => control.fields) : items.map(item =>
+    countInput(0, Number.isInteger(item.printed) ? item.printed : item.quantity,
+      Number.isInteger(item.printed) ? item.printed : item.quantity));
+  inputs.forEach(input => { input.required = true; });
   const recipient = element('input', '');
   recipient.maxLength = 100; recipient.placeholder = 'Nome de quem recebeu';
   recipient.autocomplete = 'off';
   form.append(element('p', producing ? 'Quanto a gráfica vai imprimir? Já vem com o solicitado; diminua se faltar papel.' : 'Confira as quantidades entregues e quem recebeu.', 'muted'));
   if (!producing) { recipient.required = true; form.append(field('Recebido por', recipient)); }
-  items.forEach((item, index) => form.append(field((producing ? 'Vai imprimir · ' : 'Entregue · ') + item.material + ' (solicitado ' + item.quantity.toLocaleString('pt-BR') + ')', inputs[index])));
+  if (producing) form.append(...production.map(control => control.node));
+  else items.forEach((item, index) => form.append(field('Entregue · ' + item.material, inputs[index])));
   const confirm = element('button', producing ? 'Confirmar produção' : 'Confirmar entrega', 'primary');
   confirm.type = 'submit';
   const cancel = element('button', 'Cancelar');
@@ -909,8 +1003,8 @@ function quickAction(order) {
   cancel.addEventListener('click', () => { form.hidden = true; button.hidden = false; });
   form.addEventListener('submit', (event) => {
     event.preventDefault();
-    const values = inputs.map(input => input.value === '' ? NaN : Number(input.value));
-    if (values.some((value, index) => !Number.isInteger(value) || value < 0 || value > Number(inputs[index].max))) {
+    const values = producing ? production.map(control => control.read()) : inputs.map(inputCount);
+    if (inputs.some(input => !validCount(input))) {
       notice(producing ? 'Informe quanto vai imprimir de cada impresso: de 0 até a quantidade solicitada.' : 'Confira as quantidades entregues.');
       return;
     }
@@ -936,16 +1030,9 @@ function editor(order) {
   recipient.maxLength = 100;
   const deliveryItems = order.items || [{material:order.material,quantity:order.quantity}];
   // Ao colocar em produção, a gráfica define quantas unidades vai imprimir (igual ou menor que o solicitado).
-  const printedFields = deliveryItems.map(item => {
-    const input = element('input', '');
-    input.type = 'number'; input.min = '0'; input.max = String(item.quantity); input.step = '1';
-    input.placeholder = 'Solicitado: ' + item.quantity.toLocaleString('pt-BR');
-    input.value = String(Number.isInteger(item.printed) ? item.printed : item.quantity);
-    input.defaultValue = input.value;
-    return field('Vai imprimir · ' + item.material + ' (solicitado ' + item.quantity.toLocaleString('pt-BR') + ')', input);
-  });
+  const printedFields = deliveryItems.map(productionInput);
   const printedBox = element('fieldset', '', 'printed-box wide');
-  printedBox.append(element('legend', 'Quantidade que a gráfica vai imprimir'), element('p', 'Já vem com a quantidade solicitada. Diminua se não for possível imprimir tudo (por exemplo, por falta de papel). O setor verá solicitado × impresso.', 'muted'), ...printedFields);
+  printedBox.append(element('legend', 'Quantidade que a gráfica vai imprimir'), element('p', 'Já vem com a quantidade solicitada. Diminua se não for possível imprimir tudo (por exemplo, por falta de papel). O setor verá solicitado × impresso.', 'muted'), ...printedFields.map(control => control.node));
   const deliveryFields = deliveryItems.map(item => {
     const input = element('input', '');
     const limit = Number.isInteger(item.printed) ? item.printed : item.quantity;
@@ -954,12 +1041,13 @@ function editor(order) {
     return field('Entregue · ' + item.material, input);
   });
   // Ao informar a quantidade impressa, a entrega passa a ter esse limite.
-  printedFields.forEach((label, index) => label.querySelector('input').addEventListener('input', event => {
-    const value = event.target.value === '' ? deliveryItems[index].quantity : Number(event.target.value);
+  printedFields.forEach((control, index) => control.fields.forEach(input => input.addEventListener('input', () => {
+    const combined = control.total();
+    const value = Number.isInteger(combined) ? combined : deliveryItems[index].quantity;
     const delivered = deliveryFields[index].querySelector('input');
     delivered.max = String(value);
     if (Number(delivered.value) > value || delivered.value === delivered.defaultValue) { delivered.value = String(value); delivered.defaultValue = String(value); }
-  }));
+  })));
   const recipientLabel = field('Recebido por', recipient);
   const noteLabel = field('Observação para o setor', note);
   noteLabel.className = 'wide';
@@ -977,7 +1065,11 @@ function editor(order) {
     // O bloco aparece ao colocar em produção e continua editável até a entrega.
     const producing = ['Em produção','Pronto para retirada','Entregue'].includes(state.value);
     printedBox.hidden = !producing;
-    for (const label of printedFields) label.querySelector('input').required = producing;
+    // Campos ocultos não devem bloquear o salvamento de outras etapas.
+    for (const control of printedFields) for (const input of control.fields) {
+      input.required = producing; input.disabled = !producing;
+    }
+    for (const label of deliveryFields) label.querySelector('input').disabled = !delivering;
     note.required = state.value === 'Aguardando ajuste' && state.value !== order.state;
   }
   state.addEventListener('change', toggleFields);
@@ -988,8 +1080,8 @@ function editor(order) {
       notice('Preencha os campos obrigatórios da atualização.');
       return;
     }
-    const printedItems = printedBox.hidden ? null : printedFields.map(label => Number(label.querySelector('input').value === '' ? NaN : label.querySelector('input').value));
-    if (printedItems && printedItems.some((value, index) => !Number.isInteger(value) || value < 0 || value > deliveryItems[index].quantity)) {
+    const printedItems = printedBox.hidden ? null : printedFields.map(control => control.read());
+    if (printedItems && printedFields.some(control => control.fields.some(input => !validCount(input)))) {
       notice('Informe quanto vai imprimir de cada impresso: de 0 até a quantidade solicitada.');
       return;
     }
@@ -1001,8 +1093,7 @@ function editor(order) {
           recipient:recipient.value.trim(), deliveredItems:deliveryFields.map(item => Number(item.querySelector("input").value)),
           printedItems, version:order.version}
       });
-      orders = orders.map((item) => item.id === changed.id ? changed : item);
-      queue();
+      showUpdatedOrder(order, changed);
       notice(order.id + ' atualizado.');
     } catch (error) {
       if (error.status === 409) {
@@ -1021,20 +1112,40 @@ async function lookup() {
   $('result').replaceChildren();
   if (!id) return;
   const order = await api('/api/consult', {data:{id}});
-  if ($('protocol').value.trim().toUpperCase() === id) $('result').append(orderCard(order, false), followPanel(order));
+  if ($('protocol').value.trim().toUpperCase() === id) $('result').append(followPanel(order), orderCard(order, false));
 }
 $('lookup').addEventListener('submit', (event) => {
   event.preventDefault();
   notice('');
   lookup().catch(report);
 });
+function matchesQueueSearch(order, phrase) {
+  return [order.id, order.sector, ...(order.items || [{material:order.material}]).map(item => item.material)]
+    .some(value => normalizeSearch(value).includes(phrase));
+}
+function showUpdatedOrder(previous, changed) {
+  orders = orders.map(item => item.id === changed.id ? changed : item);
+  const moved = previous.state !== changed.state || Boolean(previous.receivedBy) !== Boolean(changed.receivedBy);
+  if (moved) {
+    $('filter').value = isWaiting(changed) ? 'waiting' : changed.state;
+    if (!matchesQueueSearch(changed, normalizeSearch($('search').value))) $('search').value = '';
+  }
+  queue();
+  if (moved) {
+    const card = Array.from($('orders').children).find(item => item.dataset.orderId === changed.id);
+    if (card) {
+      card.tabIndex = -1;
+      card.focus({preventScroll:true});
+      card.scrollIntoView({block:'nearest'});
+    }
+  }
+}
 function queue() {
   const phrase = normalizeSearch($('search').value);
   const step = $('filter').value;
   // Sem etapa escolhida, a fila esconde os pedidos já entregues; eles só aparecem ao filtrar por "Entregue".
-  const matches = (order) => [order.id,order.sector,...(order.items || [{material:order.material}]).map(item=>item.material)].some((value) => normalizeSearch(value).includes(phrase));
-  const visible = orders.filter((order) => inStep(order, step) && matches(order));
-  const hiddenDelivered = step ? 0 : orders.filter((order) => order.state === 'Entregue' && matches(order)).length;
+  const visible = orders.filter((order) => inStep(order, step) && matchesQueueSearch(order, phrase));
+  const hiddenDelivered = step ? 0 : orders.filter((order) => order.state === 'Entregue' && matchesQueueSearch(order, phrase)).length;
   // Ordem fixa, com ou sem filtro: primeiro os que aguardam confirmação de recebimento,
   // depois o restante; dentro de cada grupo, o pedido enviado mais recentemente vem primeiro.
   visible.sort((a,b) => Number(!b.receivedBy) - Number(!a.receivedBy) || b.serial - a.serial);
@@ -1044,7 +1155,7 @@ function queue() {
   renderMetrics(orders);
 }
 function isWaiting(order) {
-  return order.state !== 'Entregue' && order.state !== 'Em produção' && order.state !== 'Pronto para retirada';
+  return Boolean(order.receivedBy) && ['Recebido', 'Aguardando ajuste', 'Em análise'].includes(order.state);
 }
 function inStep(order, step) {
   if (!step) return order.state !== 'Entregue';
@@ -1053,9 +1164,9 @@ function inStep(order, step) {
   // O filtro deve seguir a etapa exibida: um pedido novo ainda não foi confirmado.
   return displayState(order) === step;
 }
-// Os cards somam todos os pedidos em aberto (tudo menos "Entregue") e funcionam como filtros:
-// "Aguardando" reúne Novo pedido, Recebido, Aguardando ajuste e o antigo Em análise,
-// ou seja, tudo o que ainda não entrou em produção.
+// Os cards usam os mesmos critérios da fila.
+// "Aguardando" reúne pedidos recebidos que esperam início ou retomada da produção.
+// Pedidos ainda não confirmados ficam em "Sem recebimento".
 function renderMetrics(list) {
   const open = list.filter(o => o.state !== 'Entregue');
   const producing = open.filter(o => o.state === 'Em produção').length;
@@ -1406,7 +1517,7 @@ function renderReport() {
   reportBars('report-months',monthNames.map((name,index)=>[name,selected.filter(item=>Number(item.parts.month)===index+1).reduce((sum,item)=>sum+item.quantity,0)]));
   $('report-request-rows').replaceChildren(...requests.sort((a,b)=>b.time-a.time).slice(0,100).map(item=>{
     const row=element('tr','');
-    for(const value of [stamp(item.time),item.id,item.sector,item.requester,item.material,item.quantity.toLocaleString('pt-BR'),Number.isInteger(item.printed)?item.printed.toLocaleString('pt-BR'):'—',item.state==='Recebido'&&!item.receivedBy?'Novo pedido':item.state,item.receivedBy||'Aguardando'])row.append(element('td',value));
+    for(const value of [stamp(item.time),item.id,item.sector,item.requester,item.material,item.quantity.toLocaleString('pt-BR')+(item.map?' · '+mapParts(item.map):''),Number.isInteger(item.printed)?item.printed.toLocaleString('pt-BR')+(item.printedMap?' · '+mapParts(item.printedMap):''):'—',item.state==='Recebido'&&!item.receivedBy?'Novo pedido':item.state,item.receivedBy||'Aguardando'])row.append(element('td',value));
     return row;
   }));
   $('report-rows').replaceChildren(...selected.sort((a,b)=>b.time-a.time).slice(0,100).map(item=>{
@@ -1631,6 +1742,10 @@ function followPanel(order) {
   box.append(text, actions);
   function render(following) {
     actions.replaceChildren();
+    if (order.state === 'Pronto para retirada') {
+      text.textContent = 'Seu pedido está pronto. Já pode retirar os impressos na gráfica.';
+      return;
+    }
     if (!pushSupported()) {
       text.textContent = needsInstall()
         ? 'Para receber avisos deste pedido no iPhone, adicione o site à Tela de Início (Compartilhar, depois "Adicionar à Tela de Início"), abra o app e consulte o protocolo por lá.'
@@ -1642,9 +1757,9 @@ function followPanel(order) {
       return;
     }
     text.textContent = following
-      ? '🔔 Você será avisado neste aparelho quando este pedido mudar de etapa, mesmo com o app fechado.'
-      : 'Quer ser avisado neste aparelho quando este pedido mudar de etapa?';
-    button.textContent = following ? 'Parar avisos' : 'Avisar-me';
+      ? '🔔 Avisos ativados. Você receberá neste aparelho um aviso quando o pedido estiver pronto para retirada.'
+      : 'Ative os avisos para saber quando seu pedido estiver pronto para retirada.';
+    button.textContent = following ? 'Parar avisos' : 'Avisar-me quando estiver pronto';
     button.className = following ? '' : 'primary';
     actions.append(button);
   }

@@ -246,3 +246,40 @@ with tempfile.TemporaryDirectory() as pasta:
     status, body = call("POST", apath, dict(state="Em produção", version=antigo["version"], printedItems=[5]), True)
     assert status == 200 and json.loads(body)["state"] == "Em produção", body
     print("Criação, consulta, autenticação, conflito, entrega e persistência validados.")
+
+    dados_mapa = dict(sector="CME", requester="Setor de teste", needed="2026-12-20")
+    for invalido in [{"quantity": 217}, {"covers": 31, "sheetsPerCover": 0},
+                     {"covers": 31, "sheetsPerCover": True},
+                     {"covers": 1_000_000, "sheetsPerCover": 1_000_000}]:
+        status, _ = call("POST", "/api/orders", dict(dados_mapa,
+            items=[{"material": "Mapa mensal internação", **invalido}]))
+        assert status == 400
+    status, body = call("POST", "/api/orders", dict(dados_mapa, items=[
+        {"material": "Mapa mensal internação", "covers": 31, "sheetsPerCover": 6, "quantity": 1},
+        {"material": "Capa do mapa mensal", "quantity": 2},
+    ]))
+    assert status == 201, body
+    mapa = json.loads(body)
+    assert mapa["quantity"] == 219
+    assert mapa["items"][0]["map"] == {"covers": 31, "sheetsPerCover": 6, "sheets": 186}
+    assert "map" not in mapa["items"][1]
+    mapa_path = "/api/orders/" + mapa["id"] + "/status"
+    mapa = json.loads(call("POST", mapa_path, dict(state="Recebido",
+        version=mapa["version"], confirm=True), True)[1])
+    for invalido in [210, {"covers": 32, "sheets": 178}, {"covers": 30, "sheets": 187}]:
+        assert call("POST", mapa_path, dict(state="Em produção", version=mapa["version"],
+            printedItems=[invalido, 2]), True)[0] == 400
+    status, body = call("POST", mapa_path, dict(state="Em produção", version=mapa["version"],
+        printedItems=[{"covers": 30, "sheets": 180}, 2]), True)
+    assert status == 200, body
+    mapa = json.loads(body)
+    assert mapa["items"][0]["printed"] == 210
+    assert mapa["items"][0]["printedMap"] == {"covers": 30, "sheets": 180}
+    consulta = json.loads(call("POST", "/api/consult", {"id": mapa["id"]})[1])
+    assert consulta["items"][0] == mapa["items"][0]
+    relatorio = json.loads(call("GET", "/api/reports", staff=True)[1])
+    linha_mapa = next(linha for linha in relatorio["requests"]
+        if linha["id"] == mapa["id"] and linha["map"])
+    assert linha_mapa["quantity"] == 217 and linha_mapa["printed"] == 210
+    assert linha_mapa["map"]["sheets"] == 186 and linha_mapa["printedMap"]["sheets"] == 180
+    print("Mapa misto validado: 217 solicitados, 210 produzidos, capas e folhas separadas.")
