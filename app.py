@@ -18,6 +18,7 @@ from wsgiref.simple_server import make_server
 
 import push
 from catalogo_base import IMPRESSOS as IMPRESSOS_BASE
+from catalogo_oficial_20261216 import IMPRESSOS as IMPRESSOS_OFICIAIS
 
 ROOT = Path(__file__).resolve().parent
 DB_PATH = Path(os.environ.get("GRAFICA_DB", ROOT / "dados" / "grafica.sqlite3"))
@@ -88,6 +89,7 @@ def inicializar_postgres(db):
                 protocolo TEXT UNIQUE NOT NULL, pedido TEXT NOT NULL
             )""")
             criar_tabelas_equipe(db)
+            migrar_catalogo_oficial(db)
         _schema_ready = True
 
 
@@ -259,6 +261,47 @@ def data(dados, chave, obrigatorio=False):
     except ValueError:
         pass
     raise Erro("400 Bad Request", "Informe uma data válida.")
+
+
+CATALOGO_OFICIAL_BACKUP = "catalogo_backup_20261216"
+CATALOGO_ANTERIOR_SHA256 = "9be86bea738d8783c4168114d1236cea3ec1cca906ac04f6dc1ed47fadf6ae76"
+
+
+def migrar_catalogo_oficial(db):
+    """Executa uma vez, junto à transação de inicialização do PostgreSQL."""
+    if os.environ.get("VERCEL") != "1" or os.environ.get("VERCEL_ENV") != "production":
+        return False
+    # A inicialização já tem trava entre processos; esta trava também impede
+    # edições do catálogo entre a leitura e a troca. Consultas continuam livres.
+    if executar(db, "SELECT 1 FROM configuracao WHERE chave = ?", (CATALOGO_OFICIAL_BACKUP,)).fetchone():
+        return False
+    db.execute("LOCK TABLE materiais IN SHARE ROW EXCLUSIVE MODE")
+    return trocar_catalogo_conferido(db)
+
+
+def trocar_catalogo_conferido(db):
+    """Preserva o estado anterior completo e troca apenas o catálogo."""
+    if executar(db, "SELECT 1 FROM configuracao WHERE chave = ?", (CATALOGO_OFICIAL_BACKUP,)).fetchone():
+        return False
+    anterior = executar(db, "SELECT chave, nome, autor FROM materiais ORDER BY chave").fetchall()
+    nomes = sorted(nome for _, nome, _ in anterior)
+    resumo = hashlib.sha256(json.dumps(nomes, ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()
+    if not hmac.compare_digest(resumo, CATALOGO_ANTERIOR_SHA256):
+        # Se alguém editou a lista desde a conferência, não sobrescrevemos.
+        return False
+    linhas = [(nome.casefold(), nome, "sistema") for nome in IMPRESSOS_OFICIAIS]
+    if len(linhas) != 131 or len({chave for chave, _, _ in linhas}) != 131:
+        raise ValueError("O catálogo oficial precisa ter 131 nomes distintos.")
+    executar(db, "INSERT INTO configuracao (chave, valor) VALUES (?, ?)",
+             (CATALOGO_OFICIAL_BACKUP, json.dumps(anterior, ensure_ascii=False)))
+    executar(db, "DELETE FROM materiais")
+    sql = "INSERT INTO materiais (chave, nome, autor) VALUES (?, ?, ?)"
+    if isinstance(db, sqlite3.Connection):
+        db.executemany(sql, linhas)
+    else:
+        with db.cursor() as cursor:
+            cursor.executemany(sql.replace("?", "%s"), linhas)
+    return True
 
 
 def quantidade(valor, maximo):
