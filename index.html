@@ -662,7 +662,7 @@ $('request').addEventListener('submit', async (event) => {
     $('send-pdf').dispatchEvent(new Event('change'));
     show('track');
     $('protocol').value = order.id;
-    $('result').replaceChildren(orderCard(order, false), followPanel(order));
+    $('result').replaceChildren(followPanel(order), orderCard(order, false));
     notice('Pedido registrado. Seu protocolo é ' + order.id + '.');
   } catch (error) {
     report(error);
@@ -702,6 +702,7 @@ function orderMilestones(order) {
 }
 function orderCard(order, staff) {
   const card = element('article', '', 'order');
+  if (staff) card.dataset.orderId = order.id;
   const heading = element('div', '', 'order-head');
   const title = element('div', '', 'order-title');
   const protocol = element('span', order.id, 'order-protocol');
@@ -786,8 +787,8 @@ function orderCard(order, staff) {
     receive.addEventListener('click', async () => {
       receive.disabled = true;
       try {
-        await api('/api/orders/' + order.id + '/status', {staff:true, data:{version:order.version, state:order.state, estimate:order.estimate, confirm:true}});
-        await refreshQueue();
+        const changed = await api('/api/orders/' + order.id + '/status', {staff:true, data:{version:order.version, state:order.state, estimate:order.estimate, confirm:true}});
+        showUpdatedOrder(order, changed);
         notice('Recebimento confirmado em seu nome.');
       } catch (error) { report(error); } finally { receive.disabled = false; }
     });
@@ -806,7 +807,13 @@ function historyLine(order, event, index) {
   const who = event.actor?.name || (first ? order.requester + (order.sector ? ' (' + order.sector + ')' : '') : '');
   const line = element('li', '');
   line.append(element('strong', label), document.createTextNode(' · ' + stamp(event.time)));
-  if (who) line.append(document.createTextNode(' · por '), element('strong', who, 'history-actor'));
+  if (event.state === 'Entregue') {
+    if (who) line.append(document.createTextNode(' · Entregue por: '), element('strong', who, 'history-actor'));
+    const recipient = order.delivery?.recipient;
+    if (recipient) line.append(document.createTextNode(' · Recebido por: '), element('strong', recipient, 'history-actor'));
+  } else if (who) {
+    line.append(document.createTextNode(' · por '), element('strong', who, 'history-actor'));
+  }
   if (note) line.append(document.createTextNode(' · ' + note));
   return line;
 }
@@ -859,8 +866,7 @@ function quickAction(order) {
     if (confirmButton) confirmButton.disabled = true;
     try {
       const changed = await api('/api/orders/' + order.id + '/status', {staff:true, data:{state:target, estimate:order.estimate, version:order.version, ...extra}});
-      orders = orders.map((item) => item.id === changed.id ? changed : item);
-      queue();
+      showUpdatedOrder(order, changed);
       notice(order.id + ' · ' + target + '.');
     } catch (error) {
       if (error.status === 409) {
@@ -1001,8 +1007,7 @@ function editor(order) {
           recipient:recipient.value.trim(), deliveredItems:deliveryFields.map(item => Number(item.querySelector("input").value)),
           printedItems, version:order.version}
       });
-      orders = orders.map((item) => item.id === changed.id ? changed : item);
-      queue();
+      showUpdatedOrder(order, changed);
       notice(order.id + ' atualizado.');
     } catch (error) {
       if (error.status === 409) {
@@ -1021,20 +1026,40 @@ async function lookup() {
   $('result').replaceChildren();
   if (!id) return;
   const order = await api('/api/consult', {data:{id}});
-  if ($('protocol').value.trim().toUpperCase() === id) $('result').append(orderCard(order, false), followPanel(order));
+  if ($('protocol').value.trim().toUpperCase() === id) $('result').append(followPanel(order), orderCard(order, false));
 }
 $('lookup').addEventListener('submit', (event) => {
   event.preventDefault();
   notice('');
   lookup().catch(report);
 });
+function matchesQueueSearch(order, phrase) {
+  return [order.id, order.sector, ...(order.items || [{material:order.material}]).map(item => item.material)]
+    .some(value => normalizeSearch(value).includes(phrase));
+}
+function showUpdatedOrder(previous, changed) {
+  orders = orders.map(item => item.id === changed.id ? changed : item);
+  const moved = previous.state !== changed.state || Boolean(previous.receivedBy) !== Boolean(changed.receivedBy);
+  if (moved) {
+    $('filter').value = isWaiting(changed) ? 'waiting' : changed.state;
+    if (!matchesQueueSearch(changed, normalizeSearch($('search').value))) $('search').value = '';
+  }
+  queue();
+  if (moved) {
+    const card = Array.from($('orders').children).find(item => item.dataset.orderId === changed.id);
+    if (card) {
+      card.tabIndex = -1;
+      card.focus({preventScroll:true});
+      card.scrollIntoView({block:'nearest'});
+    }
+  }
+}
 function queue() {
   const phrase = normalizeSearch($('search').value);
   const step = $('filter').value;
   // Sem etapa escolhida, a fila esconde os pedidos já entregues; eles só aparecem ao filtrar por "Entregue".
-  const matches = (order) => [order.id,order.sector,...(order.items || [{material:order.material}]).map(item=>item.material)].some((value) => normalizeSearch(value).includes(phrase));
-  const visible = orders.filter((order) => inStep(order, step) && matches(order));
-  const hiddenDelivered = step ? 0 : orders.filter((order) => order.state === 'Entregue' && matches(order)).length;
+  const visible = orders.filter((order) => inStep(order, step) && matchesQueueSearch(order, phrase));
+  const hiddenDelivered = step ? 0 : orders.filter((order) => order.state === 'Entregue' && matchesQueueSearch(order, phrase)).length;
   // Ordem fixa, com ou sem filtro: primeiro os que aguardam confirmação de recebimento,
   // depois o restante; dentro de cada grupo, o pedido enviado mais recentemente vem primeiro.
   visible.sort((a,b) => Number(!b.receivedBy) - Number(!a.receivedBy) || b.serial - a.serial);
@@ -1631,6 +1656,10 @@ function followPanel(order) {
   box.append(text, actions);
   function render(following) {
     actions.replaceChildren();
+    if (order.state === 'Pronto para retirada') {
+      text.textContent = 'Seu pedido está pronto. Já pode retirar os impressos na gráfica.';
+      return;
+    }
     if (!pushSupported()) {
       text.textContent = needsInstall()
         ? 'Para receber avisos deste pedido no iPhone, adicione o site à Tela de Início (Compartilhar, depois "Adicionar à Tela de Início"), abra o app e consulte o protocolo por lá.'
@@ -1642,9 +1671,9 @@ function followPanel(order) {
       return;
     }
     text.textContent = following
-      ? '🔔 Você será avisado neste aparelho quando este pedido mudar de etapa, mesmo com o app fechado.'
-      : 'Quer ser avisado neste aparelho quando este pedido mudar de etapa?';
-    button.textContent = following ? 'Parar avisos' : 'Avisar-me';
+      ? '🔔 Avisos ativados. Você receberá neste aparelho um aviso quando o pedido estiver pronto para retirada.'
+      : 'Ative os avisos para saber quando seu pedido estiver pronto para retirada.';
+    button.textContent = following ? 'Parar avisos' : 'Avisar-me quando estiver pronto';
     button.className = following ? '' : 'primary';
     actions.append(button);
   }
