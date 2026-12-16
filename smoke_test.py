@@ -201,7 +201,7 @@ with tempfile.TemporaryDirectory() as pasta:
     status, body = call("POST", "/api/login", {"login":"gestora", "password":admin_user["password"]})
     auth = "Bearer " + json.loads(body)["token"]
     status, body = call("GET", "/api/users", staff=True)
-    assert status == 200 and {u["login"] for u in json.loads(body)} == {"maria", "gestora"}
+    assert status == 200 and {u["login"] for u in json.loads(body)} == {"maria", "gestora", "letras", "legado"}
     status, body = call("POST", "/api/login", {"login":"maria", "password":user["password"]})
     maria_auth = "Bearer " + json.loads(body)["token"]
     assert call("POST", "/api/users/maria", {"password":"curta"}, True)[0] == 400
