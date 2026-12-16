@@ -139,6 +139,18 @@ with tempfile.TemporaryDirectory() as pasta:
     assert publico["receivedAt"] == order["receivedAt"]
     assert publico["history"][-1]["actor"] == {"name": "Maria Silva"}
     assert "productionStart" not in publico
+    assert call("POST", "/api/users/maria", {"historyName":"Outra pessoa"}, True)[0] == 403
+    auth = admin_catalogo
+    for invalido in [123, None, "X" * 61]:
+        assert call("POST", "/api/users/maria", {"historyName":invalido}, True)[0] == 400
+    assert call("POST", "/api/users/maria", {"name":" "}, True)[0] == 400
+    status, body = call("POST", "/api/users/maria", {"name":"Maria Silva Costa", "historyName":"  Maria Costa  "}, True)
+    assert status == 200, body
+    conta = json.loads(body)
+    assert conta == {"login":"maria", "name":"Maria Silva Costa", "historyName":"Maria Costa",
+                     "role":"equipe", "active":True, "manageCatalog":False}
+    assert conta in json.loads(call("GET", "/api/users", staff=True)[1])
+    auth = employee_auth  # A mesma sessão usa o novo nome nas operações seguintes.
     assert call("POST", path, confirmation, True)[0] == 409
     assert call("POST", path, {"state": "Em análise", "version": order["version"]}, True)[0] == 400  # etapa removida
     for state in ["Aguardando ajuste", "Em produção", "Pronto para retirada", "Entregue"]:
@@ -155,9 +167,10 @@ with tempfile.TemporaryDirectory() as pasta:
     assert status == 200 and order["state"] == "Entregue"
     assert order["delivery"] == {"recipient": "Teste recebimento", "quantity": 15}
     assert len(order["history"]) == 6
-    assert all(evento["actor"] == {"name": "Maria Silva"} for evento in order["history"][1:])
+    assert order["history"][1]["actor"] == {"name": "Maria Silva"}  # Registro anterior preservado.
+    assert all(evento["actor"] == {"name": "Maria Costa"} for evento in order["history"][2:])
     inicio = next(evento for evento in order["history"] if evento["state"] == "Em produção")
-    assert order["productionStart"] == {"name": "Maria Silva", "time": inicio["time"]}
+    assert order["productionStart"] == {"name": "Maria Costa", "time": inicio["time"]}
     assert not {"serial", "version"} & order.keys()
     interno = json.loads(call("GET", "/api/queue", staff=True)[1])[0]
     assert interno["receivedBy"]["login"] == "maria" and interno["receivedBy"]["admin"] is False
