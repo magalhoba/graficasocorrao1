@@ -876,7 +876,7 @@ function orderCard(order, staff) {
   }
   if (order.delivery) card.append(orderField('Entrega', order.delivery.quantity + ' unidades para ' + order.delivery.recipient));
   if (staff) {
-    const receipt = element('p', order.receivedBy ? 'Recebido pela gráfica por ' + order.receivedBy.name + ' em ' + stamp(order.receivedAt) : 'Aguardando confirmação de recebimento pela gráfica.', 'order-receipt');
+    const receipt = element('p', order.receivedBy ? 'Recebido pela gráfica por ' + (order.receivedBy.historyName || order.receivedBy.name) + ' em ' + stamp(order.receivedAt) : 'Aguardando confirmação de recebimento pela gráfica.', 'order-receipt');
     card.append(receipt);
   }
   const history = element('details', '');
@@ -907,7 +907,7 @@ function historyLine(order, event, index) {
   let label = first ? 'Pedido enviado' : event.state;
   const confirmPrefix = 'Recebimento confirmado pela gráfica.';
   if (note.startsWith(confirmPrefix)) { label = 'Recebimento confirmado'; note = note.slice(confirmPrefix.length).trim(); }
-  const who = event.actor?.name || (first ? order.requester + (order.sector ? ' (' + order.sector + ')' : '') : '');
+  const who = event.actor?.historyName || event.actor?.name || (first ? order.requester + (order.sector ? ' (' + order.sector + ')' : '') : '');
   const line = element('li', '');
   line.append(element('strong', label), document.createTextNode(' · ' + stamp(event.time)));
   if (event.state === 'Entregue') {
