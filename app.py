@@ -248,7 +248,7 @@ def equipe(environ, db):
     if not usuario or not usuario[2]:
         raise Erro("401 Unauthorized", "Conta indisponível.")
     return {"login": login, "name": usuario[0], "admin": usuario[1] == "admin",
-            "historyName": usuario[3] or usuario[0]}
+            **({"historyName": usuario[3]} if usuario[3] else {})}
 
 
 def texto(dados, chave, limite, obrigatorio=False):
@@ -380,8 +380,10 @@ def buscar(db, protocolo, bloquear=False):
 def nome_publico(ator):
     if not isinstance(ator, dict):
         return None
-    nome = ator.get("name")
-    return nome if isinstance(nome, str) and nome.strip() else None
+    for nome in (ator.get("historyName"), ator.get("name")):
+        if isinstance(nome, str) and nome.strip():
+            return nome
+    return None
 
 
 def pedido_publico(pedido):
@@ -496,9 +498,6 @@ def registrar(db, dados):
 
 
 def atualizar(db, protocolo, dados, autor=None):
-    if autor and "historyName" in autor:
-        autor = {**autor, "name": autor["historyName"]}
-        autor.pop("historyName")
     if isinstance(db, sqlite3.Connection):
         db.execute("BEGIN IMMEDIATE")
     pedido = buscar(db, protocolo, bloquear=True)
