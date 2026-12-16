@@ -311,7 +311,7 @@ def pedido_publico(pedido):
         "specs", "urgent", "reason", "state", "estimate",
     ) if k in pedido}
     if pedido.get("items"):
-        publico["items"] = [{k: item[k] for k in ("material", "quantity", "printed") if k in item}
+        publico["items"] = [{k: item[k] for k in ("material", "quantity", "printed", "map", "printedMap") if k in item}
                             for item in pedido["items"]]
     if pedido.get("attachment"):
         publico["attachment"] = {k: pedido["attachment"][k] for k in ("name", "size")}
@@ -357,6 +357,34 @@ def arquivo_pdf(dados):
     return nome, conteudo
 
 
+def material_mapa(material):
+    return bool(re.match(r"^MAPAS?(?:$|[^\w])", material.strip().upper()))
+
+
+def item_solicitado(item):
+    material = texto(item, "material", 160, True)
+    if not material_mapa(material):
+        return {"material": material, "quantity": quantidade(item.get("quantity"), 1_000_000)}
+    capas = quantidade(item.get("covers"), 1_000_000)
+    por_capa = quantidade(item.get("sheetsPerCover"), 1_000_000)
+    folhas = capas * por_capa
+    return {"material": material, "quantity": quantidade(capas + folhas, 1_000_000),
+            "map": {"covers": capas, "sheetsPerCover": por_capa, "sheets": folhas}}
+
+
+def quantidade_producao(valor, item):
+    if not item.get("map"):
+        if type(valor) is not int or not 0 <= valor <= item["quantity"]:
+            raise Erro("400 Bad Request", "A quantidade a imprimir deve ficar entre 0 e a quantidade solicitada.")
+        return valor, None
+    if not isinstance(valor, dict) or any(
+            type(valor.get(k)) is not int or not 0 <= valor[k] <= item["map"][k]
+            for k in ("covers", "sheets")):
+        raise Erro("400 Bad Request", "Confira as capas e folhas internas: não podem superar o solicitado.")
+    partes = {k: valor[k] for k in ("covers", "sheets")}
+    return sum(partes.values()), partes
+
+
 def registrar(db, dados):
     pdf = arquivo_pdf(dados)
     urgente = dados.get("urgent", False)
@@ -364,10 +392,10 @@ def registrar(db, dados):
         raise Erro("400 Bad Request", "Urgência inválida.")
     itens = dados.get("items")
     if itens is None:
-        itens = [{"material": texto(dados, "material", 160, True), "quantity": quantidade(dados.get("quantity"), 1_000_000)}]
+        itens = [dados]
     if not isinstance(itens, list) or not 1 <= len(itens) <= 20 or any(not isinstance(item, dict) for item in itens):
         raise Erro("400 Bad Request", "Informe de 1 a 20 impressos.")
-    itens = [{"material": texto(item, "material", 160, True), "quantity": quantidade(item.get("quantity"), 1_000_000)} for item in itens]
+    itens = [item_solicitado(item) for item in itens]
     pedido = {
         "id": "GRA-" + secrets.token_hex(8).upper(), "version": 1,
         "sector": texto(dados, "sector", 100, True), "requester": texto(dados, "requester", 100, True),
@@ -419,15 +447,18 @@ def atualizar(db, protocolo, dados, autor=None):
     if impressos is not None:
         if etapa not in ("Em produção", "Pronto para retirada", "Entregue"):
             raise Erro("400 Bad Request", "A quantidade a imprimir é definida ao colocar o pedido em produção.")
-        if not isinstance(impressos, list) or len(impressos) != len(itens_pedido) or any(
-                valor is not None and (type(valor) is not int or not 0 <= valor <= item["quantity"])
-                for valor, item in zip(impressos, itens_pedido)):
-            raise Erro("400 Bad Request", "A quantidade a imprimir deve ficar entre 0 e a quantidade solicitada.")
+        if not isinstance(impressos, list) or len(impressos) != len(itens_pedido):
+            raise Erro("400 Bad Request", "Informe quanto a gráfica vai imprimir de cada item.")
         alteracoes = []
         for valor, item in zip(impressos, itens_pedido):
-            if valor is not None and valor != item.get("printed"):
-                item["printed"] = valor
-                alteracoes.append(f"{item['material']}: {valor:,} de {item['quantity']:,}".replace(",", "."))
+            if valor is None:
+                continue
+            total, partes = quantidade_producao(valor, item)
+            if total != item.get("printed") or partes != item.get("printedMap"):
+                item["printed"] = total
+                if partes is not None:
+                    item["printedMap"] = partes
+                alteracoes.append(f"{item['material']}: {total:,} de {item['quantity']:,}".replace(",", "."))
         if alteracoes:
             mudou_impressao = True
             pedido["items"] = itens_pedido
@@ -741,6 +772,7 @@ def rotas(environ, metodo, caminho, avisos):
                 "requests": [
                     {"id": p.get("id"), "sector": p.get("sector", ""), "requester": p.get("requester", ""),
                      "material": item["material"], "quantity": item["quantity"], "printed": item.get("printed"),
+                     "map": item.get("map"), "printedMap": item.get("printedMap"),
                      "state": p.get("state", ""),
                      "urgent": p.get("urgent", False), "needed": p.get("needed", ""),
                      "time": p.get("history", [{}])[0].get("time"),
