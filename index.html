@@ -1146,9 +1146,13 @@ function queue() {
   // Sem etapa escolhida, a fila esconde os pedidos já entregues; eles só aparecem ao filtrar por "Entregue".
   const visible = orders.filter((order) => inStep(order, step) && matchesQueueSearch(order, phrase));
   const hiddenDelivered = step ? 0 : orders.filter((order) => order.state === 'Entregue' && matchesQueueSearch(order, phrase)).length;
-  // Ordem fixa, com ou sem filtro: primeiro os que aguardam confirmação de recebimento,
-  // depois o restante; dentro de cada grupo, o pedido enviado mais recentemente vem primeiro.
-  visible.sort((a,b) => Number(!b.receivedBy) - Number(!a.receivedBy) || b.serial - a.serial);
+  // Nas filas de entrada, atenda primeiro os pedidos que chegaram antes.
+  // Na fila geral e nas demais etapas, preserve a ordem anterior.
+  if (step === 'unreceived' || step === 'waiting') {
+    visible.sort((a,b) => a.serial - b.serial);
+  } else {
+    visible.sort((a,b) => Number(!b.receivedBy) - Number(!a.receivedBy) || b.serial - a.serial);
+  }
   $('count').textContent = (visible.length ? visible.length + (visible.length === 1 ? ' pedido exibido' : ' pedidos exibidos') : 'Nenhum pedido nesta fila.') +
     (hiddenDelivered ? ' · ' + hiddenDelivered + (hiddenDelivered === 1 ? ' entregue oculto' : ' entregues ocultos') + ' (escolha "Entregue" em Etapa para ver)' : '');
   $('orders').replaceChildren(...visible.map((order) => orderCard(order, true)));
