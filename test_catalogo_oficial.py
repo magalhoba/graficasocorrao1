@@ -23,7 +23,7 @@ with closing(sqlite3.connect(":memory:")) as db:
         db.execute("INSERT INTO pedidos VALUES (1, 'PEDIDO-DE-TESTE', '{}')")
         app.criar_tabelas_equipe(db)
         db.execute("INSERT INTO arquivos VALUES ('PEDIDO-DE-TESTE', 'manual.pdf', 1, X'01', 123)")
-        db.execute("INSERT INTO usuarios VALUES ('admin', 'Teste', 'hash-ficticio', 'admin', 1)")
+        db.execute("INSERT INTO usuarios (login, nome, senha, papel, ativo) VALUES ('admin', 'Teste', 'hash-ficticio', 'admin', 1)")
     antes = captura(db)
     assert len(antes) == 362
     for ambiente in ("preview", "development", ""):
