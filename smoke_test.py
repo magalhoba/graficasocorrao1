@@ -175,6 +175,8 @@ with tempfile.TemporaryDirectory() as pasta:
     interno = json.loads(call("GET", "/api/queue", staff=True)[1])[0]
     assert interno["receivedBy"]["login"] == "maria" and interno["receivedBy"]["admin"] is False
     assert "serial" in interno and "version" in interno
+    assert interno["history"][-1]["actor"]["name"] == "Maria Silva Costa"
+    assert interno["history"][-1]["actor"]["historyName"] == "Maria Costa"
     status, body = call("POST", "/api/login", {"login":"gestora", "password":admin_user["password"]})
     auth = "Bearer " + json.loads(body)["token"]
     status, body = call("GET", "/api/reports", staff=True)
