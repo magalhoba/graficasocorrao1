@@ -1044,7 +1044,7 @@ function queue() {
   renderMetrics(orders);
 }
 function isWaiting(order) {
-  return order.state !== 'Entregue' && order.state !== 'Em produção' && order.state !== 'Pronto para retirada';
+  return Boolean(order.receivedBy) && ['Recebido', 'Aguardando ajuste', 'Em análise'].includes(order.state);
 }
 function inStep(order, step) {
   if (!step) return order.state !== 'Entregue';
@@ -1053,9 +1053,9 @@ function inStep(order, step) {
   // O filtro deve seguir a etapa exibida: um pedido novo ainda não foi confirmado.
   return displayState(order) === step;
 }
-// Os cards somam todos os pedidos em aberto (tudo menos "Entregue") e funcionam como filtros:
-// "Aguardando" reúne Novo pedido, Recebido, Aguardando ajuste e o antigo Em análise,
-// ou seja, tudo o que ainda não entrou em produção.
+// Os cards usam os mesmos critérios da fila.
+// "Aguardando" reúne pedidos recebidos que esperam início ou retomada da produção.
+// Pedidos ainda não confirmados ficam em "Sem recebimento".
 function renderMetrics(list) {
   const open = list.filter(o => o.state !== 'Entregue');
   const producing = open.filter(o => o.state === 'Em produção').length;
