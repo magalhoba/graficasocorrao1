@@ -564,10 +564,18 @@ function orderCard(order, staff) {
   card.append(heading, progress(shownState));
   if (!staff) card.append(orderMilestones(order));
   const facts = element('div', '', 'order-facts');
+  const sectorFact = orderField('Setor solicitante', order.sector);
+  const requesterFact = orderField('Solicitante', order.requester);
+  const quantityFact = orderField('Quantidade total', order.quantity.toLocaleString('pt-BR') + ' unidades');
+  if (staff) {
+    sectorFact.classList.add('order-field-key');
+    requesterFact.classList.add('order-field-key');
+    quantityFact.classList.add('order-field-key', 'order-field-quantity');
+  }
   facts.append(
-    orderField('Setor solicitante', order.sector),
-    orderField('Solicitante', order.requester),
-    orderField('Quantidade total', order.quantity.toLocaleString('pt-BR') + ' unidades'),
+    sectorFact,
+    requesterFact,
+    quantityFact,
     orderField('Pedido enviado em', order.history?.[0]?.time ? stamp(order.history[0].time) : ''),
     orderField('Data necessária', date(order.needed)),
     orderField('Previsão da gráfica', date(order.estimate))
