@@ -63,5 +63,40 @@ def test_postgres_migracao_cotas_e_fila(monkeypatch):
                 assert [ordem["id"] for ordem in espera["orders"]] == [protocolo]
             with psycopg.connect(isolado) as db:
                 assert db.execute("SELECT COUNT(*) FROM pedidos WHERE fila_setor='CME'").fetchone()[0] == 7
+            # Exercita a mesma inicialização publicada com VERCEL_ENV=production.
+            # Um registro anterior ao deploy entrega às 23h50 locais de 02/01.
+            import json
+            from datetime import datetime, timezone
+            with psycopg.connect(isolado) as db:
+                pr, corpo = db.execute("SELECT protocolo, pedido FROM pedidos ORDER BY serial DESC LIMIT 1").fetchone()
+                corpo = json.loads(corpo)
+                corpo["state"] = "Entregue"
+                corpo["history"].append({"state": "Entregue", "time": int(
+                    datetime(2028, 1, 3, 2, 50, tzinfo=timezone.utc).timestamp() * 1000)})
+                db.execute("UPDATE pedidos SET pedido=%s WHERE protocolo=%s", (json.dumps(corpo), pr))
+                antes = db.execute("SELECT protocolo, pedido FROM pedidos ORDER BY serial").fetchall()
+            casos = [
+                "?step=Entregue&start=2028-01-02&end=2028-01-02",
+                "?step=Entregue&start=2028-01-03&end=2028-01-03",
+                "?step=waiting&start=2028-01-02&end=2028-01-02",
+                "?step=&start=2028-01-02&end=2028-01-02",
+                "?step=&q=formulario&start=2028-01-02&end=2028-01-02",
+            ]
+            with app.test_client() as cliente:
+                fallback = [cliente.get("/api/queue" + caso, headers=headers).get_json() for caso in casos]
+            assert fallback[0]["orders"][0]["id"] == pr
+            assert fallback[1]["orders"] == []
+            monkeypatch.setenv("VERCEL", "1")
+            monkeypatch.setenv("VERCEL_ENV", "production")
+            monkeypatch.setattr(grafica, "_schema_ready", False)
+            with app.test_client() as cliente:
+                assert cliente.get("/api/health").status_code == 200
+                indexado = [cliente.get("/api/queue" + caso, headers=headers).get_json() for caso in casos]
+            assert indexado == fallback
+            with psycopg.connect(isolado) as db:
+                assert db.execute("SELECT protocolo, pedido FROM pedidos ORDER BY serial").fetchall() == antes
+                assert db.execute("SELECT valor FROM configuracao WHERE chave='fila_projecao_v1'").fetchone() == ("1",)
+            monkeypatch.setattr(grafica, "_schema_ready", False)
+            grafica.inicializar()
         finally:
             admin.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))
