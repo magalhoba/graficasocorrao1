@@ -78,4 +78,6 @@ Na nova solicitação, o setor pode marcar "Se quiser enviar o arquivo em PDF pa
 
 A tela consulta 25 pedidos por página, com filtros e ordenação preservados. Pedidos entregues continuam no histórico e os relatórios mantêm o formato existente. A proteção contra excesso de pedidos e PDFs usa contadores em uma tabela separada: [limites e configuração](LIMITES_PEDIDOS.md).
 
-Os scripts em `migrations/` preparam colunas auxiliares de setor, etapa, data e urgência. Eles não são executados no deploy e não substituem nem apagam os pedidos em JSON. Antes de rodá-los para dados reais, confira volume, bloqueios de escrita, backup e janela de manutenção. A fila funciona sem essa migração. Mantenha a migração no ambiente de teste se os ganhos da paginação já forem suficientes.
+Na implantação online da Vercel, a inicialização do PostgreSQL aplica uma vez a migração aditiva da fila. Ela cria e preenche campos auxiliares de setor, etapa, data e urgência e registra a conclusão após conferir a contagem dos pedidos. O conteúdo original dos pedidos continua em JSON. A fila usa os índices para a consulta de entregas e os contadores por período. A consulta geral por material ainda examina os registros relevantes em lotes e os relatórios mantêm o formato existente.
+
+Os scripts em `migrations/` também documentam a operação manual. SQLite e prévias não aplicam a migração automaticamente. Antes de uma instalação nova com volume grande, confira o tempo de execução em uma cópia e reserve uma janela para o preenchimento e a criação dos índices.

@@ -20,6 +20,7 @@ import time
 import unicodedata
 from wsgiref.simple_server import make_server
 
+from fila_migracao import CHAVE as VERSAO_INDICE_FILA, aplicar as migrar_indice_fila
 import push
 from catalogo_base import IMPRESSOS as IMPRESSOS_BASE
 from catalogo_oficial_20261216 import IMPRESSOS as IMPRESSOS_OFICIAIS
@@ -101,7 +102,14 @@ def inicializar_postgres(db):
             criar_tabelas_equipe(db)
             migrar_catalogo_oficial(db)
             migrar_catalogo_caixa_alta(db)
+            if indice_fila_habilitado(db):
+                migrar_indice_fila(db)
         _schema_ready = True
+
+
+def indice_fila_habilitado(db):
+    return (not isinstance(db, sqlite3.Connection) and
+            os.environ.get("VERCEL") == "1" and os.environ.get("VERCEL_ENV") == "production")
 
 
 def executar(db, consulta, parametros=()):
@@ -885,12 +893,12 @@ def api(environ, metodo, caminho):
     return resultado
 
 
-def pedidos_em_lotes(db, ultimo_serial):
-    """Use the primary-key index and bound row buffering for PostgreSQL too."""
+def pedidos_em_lotes(db, ultimo_serial, filtro="", parametros=()):
+    """Lê lotes limitados; o filtro SQL é fixo, nunca fornecido pelo usuário."""
     cursor = 0
     while cursor < ultimo_serial:
-        lote = executar(db, "SELECT serial, pedido FROM pedidos WHERE serial > ? AND serial <= ? ORDER BY serial LIMIT 200",
-                        (cursor, ultimo_serial)).fetchall()
+        lote = executar(db, "SELECT serial, pedido FROM pedidos WHERE serial > ? AND serial <= ? "
+                        + filtro + " ORDER BY serial LIMIT 200", (cursor, ultimo_serial, *parametros)).fetchall()
         if not lote:
             break
         yield from lote
@@ -949,7 +957,38 @@ def fila_paginada(environ, db):
         if linha:
             foco_pedido = {"serial": linha[0], **json.loads(linha[1])}
     foco_ordem = ordem(foco_pedido) if foco_pedido else None
-    for serial, dados in pedidos_em_lotes(db, max_serial):
+
+    # Com o índice disponível, o conteúdo integral dos pedidos antigos só é
+    # carregado quando a tela precisa dos registros daquele período.
+    # A busca geral ainda precisa examinar materiais do histórico oculto.
+    usar_indice = indice_fila_habilitado(db) and not (busca and not etapa)
+    contagem_entregues = ocultos_sql = None
+    lotes = pedidos_em_lotes(db, max_serial)
+    if usar_indice:
+        from itertools import chain
+        lotes = pedidos_em_lotes(db, max_serial, "AND fila_etapa IS DISTINCT FROM 'Entregue'")
+        historico_base = "fila_etapa = 'Entregue' AND serial <= ?"
+        meses = {row[0] for row in executar(db, """
+            SELECT DISTINCT to_char(to_timestamp(fila_entregue / 1000.0)
+                AT TIME ZONE 'America/Fortaleza', 'YYYY-MM') FROM pedidos
+            WHERE """ + historico_base + " AND fila_entregue BETWEEN 0 AND 253402300799999",
+            (max_serial,))}
+        if not etapa:
+            ocultos_sql = executar(db, "SELECT COUNT(*) FROM pedidos WHERE " + historico_base, (max_serial,)).fetchone()[0]
+        contagem_entregues = 0
+        try:
+            primeiro = datetime.combine(date.fromisoformat(inicio), datetime.min.time(), horario_local)
+            seguinte = datetime.combine(date.fromisoformat(fim) + timedelta(days=1), datetime.min.time(), horario_local)
+            limites = (int(primeiro.timestamp() * 1000), int(seguinte.timestamp() * 1000))
+        except (ValueError, OverflowError, OSError):
+            limites = None
+        if limites:
+            intervalo = " AND fila_entregue >= ? AND fila_entregue < ?"
+            contagem_entregues = executar(db, "SELECT COUNT(*) FROM pedidos WHERE " + historico_base + intervalo,
+                                            (max_serial, *limites)).fetchone()[0]
+            if etapa == "Entregue":
+                lotes = chain(lotes, pedidos_em_lotes(db, max_serial, "AND fila_etapa = 'Entregue'" + intervalo, limites))
+    for serial, dados in lotes:
         p = {"serial": serial, **json.loads(dados)}
         estado, recebido = p["state"], bool(p.get("receivedBy"))
         entregue = estado == "Entregue"
@@ -981,6 +1020,10 @@ def fila_paginada(environ, db):
         insort(pagina, (tuple(-n for n in chave) if anteriores else chave, p))
         if len(pagina) > limite + 1:
             pagina.pop()
+    if contagem_entregues is not None:
+        contagens["Entregue"] = contagem_entregues
+    if ocultos_sql is not None:
+        ocultos = ocultos_sql
     sobrando = len(pagina) > limite
     pedidos = [p for _, p in pagina[:limite]]
     if anteriores:
@@ -1154,6 +1197,10 @@ def rotas(environ, metodo, caminho, avisos):
             autor = equipe(environ, db)
         if metodo == "GET" and caminho == "/api/health":
             db.execute("SELECT 1").fetchone()
+            if environ.get("QUERY_STRING") == "schema=fila":
+                aplicada = bool(executar(db, "SELECT 1 FROM configuracao WHERE chave = ?",
+                                          (VERSAO_INDICE_FILA,)).fetchone())
+                return "200 OK", {"status": "ok", "filaIndexada": aplicada}
             return "200 OK", {"status": "ok"}
         if metodo == "POST" and caminho == "/api/consult":
             protocolo = texto(corpo(environ), "id", 40, True).upper()
