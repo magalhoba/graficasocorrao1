@@ -1,19 +1,23 @@
 """Aplicação WSGI da gráfica com SQLite local ou PostgreSQL."""
 from argparse import ArgumentParser
 from contextlib import closing, contextmanager
-from datetime import date
+from bisect import insort
+from collections import Counter
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from threading import Lock
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote
 import base64
 import hmac
 import hashlib
+from ipaddress import ip_address, ip_network
 import json
 import os
 import re
 import secrets
 import sqlite3
 import time
+import unicodedata
 from wsgiref.simple_server import make_server
 
 import push
@@ -45,12 +49,18 @@ BLOQUEIO_SEGUNDOS = 15 * 60
 LIMITE_PDF = 3 * 1024 * 1024
 LIMITE_CORPO_PEDIDO = 4_400_000
 VALIDADE_LINK_PDF = 12 * 60 * 60
+JANELA_PEDIDOS = 60 * 60
+LIMITES_PEDIDOS = {
+    "PEDIDOS_IP": 80, "PEDIDOS_TOTAL": 400,
+    "PDFS_IP": 35, "PDFS_TOTAL": 120,
+}
 
 
 class Erro(Exception):
-    def __init__(self, status, mensagem):
+    def __init__(self, status, mensagem, retry_after=None):
         self.status = status
         self.mensagem = mensagem
+        self.retry_after = retry_after
 
 
 def conectar():
@@ -133,6 +143,10 @@ def criar_tabelas_equipe(db):
     db.execute("CREATE TABLE IF NOT EXISTS sessoes (token TEXT PRIMARY KEY, login TEXT NOT NULL, expira BIGINT NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS materiais (chave TEXT PRIMARY KEY, nome TEXT NOT NULL, autor TEXT NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS tentativas (chave TEXT PRIMARY KEY, falhas INTEGER NOT NULL, inicio BIGINT NOT NULL, bloqueado_ate BIGINT NOT NULL)")
+    db.execute("""CREATE TABLE IF NOT EXISTS cotas_pedido (
+        janela BIGINT NOT NULL, tipo TEXT NOT NULL, chave TEXT NOT NULL, total INTEGER NOT NULL,
+        PRIMARY KEY (janela, tipo, chave)
+    )""")
     # PDF anexado pelo setor ao pedido (um por protocolo).
     binario = "BLOB" if isinstance(db, sqlite3.Connection) else "BYTEA"
     db.execute(f"CREATE TABLE IF NOT EXISTS arquivos (protocolo TEXT PRIMARY KEY, nome TEXT NOT NULL, tamanho INTEGER NOT NULL, dados {binario} NOT NULL, criado BIGINT NOT NULL)")
@@ -175,9 +189,50 @@ def acesso_inicial_liberado(db):
 
 
 def endereco(environ):
-    # Na Vercel o primeiro valor de X-Forwarded-For é o IP do cliente; localmente usa REMOTE_ADDR.
-    encaminhado = environ.get("HTTP_X_FORWARDED_FOR", "").split(",")[0].strip()
-    return (encaminhado or environ.get("HTTP_X_REAL_IP", "") or environ.get("REMOTE_ADDR", ""))[:64]
+    # Confia no IP encaminhado apenas quando a Vercel controla o proxy.
+    valores = [environ.get("REMOTE_ADDR", "")]
+    if os.environ.get("VERCEL") == "1":
+        valores.insert(0, environ.get("HTTP_X_VERCEL_FORWARDED_FOR") or
+                       environ.get("HTTP_X_FORWARDED_FOR", ""))
+    for valor in valores:
+        try:
+            ip = ip_address(valor.strip())
+            if str(ip).find("%") == -1:
+                return str(getattr(ip, "ipv4_mapped", None) or ip)
+        except ValueError:
+            pass
+    return ""
+
+
+def consumir_cota_pedido(db, endereco_cliente, pdf=False):
+    """Reservas atômicas, inclusive entre instâncias que usam o mesmo SQL."""
+    agora = int(time.time())
+    janela = agora - agora % JANELA_PEDIDOS
+    chave = endereco_cliente or "desconhecido"
+    if ":" in chave:
+        chave = str(ip_network(f"{chave}/64", strict=False))
+    # Armazena apenas um resumo do endereço, nunca o endereço em texto puro.
+    chave = hashlib.sha256(chave.encode()).hexdigest()
+    prefixo = "PDFS" if pdf else "PEDIDOS"
+    for sufixo, identificador in (("IP", chave), ("TOTAL", "*")):
+        nome = f"{prefixo}_{sufixo}"
+        padrao = LIMITES_PEDIDOS[nome]
+        try:
+            limite = max(1, min(1_000_000, int(os.environ.get(f"GRAFICA_LIMITE_{nome}", padrao))))
+        except ValueError:
+            limite = padrao
+        reservado = executar(db, """
+            INSERT INTO cotas_pedido(janela, tipo, chave, total) VALUES (?, ?, ?, 1)
+            ON CONFLICT (janela, tipo, chave) DO UPDATE SET total = cotas_pedido.total + 1
+            WHERE cotas_pedido.total < ?
+            RETURNING total
+        """, (janela, nome, identificador, limite)).fetchone()
+        if reservado is None:
+            mensagem = ("Muitos PDFs foram enviados nesta hora. Tente novamente em alguns minutos."
+                        if pdf else "Muitas solicitações nesta hora. Tente novamente em alguns minutos.")
+            raise Erro("429 Too Many Requests", mensagem, janela + JANELA_PEDIDOS - agora)
+    if not pdf:
+        executar(db, "DELETE FROM cotas_pedido WHERE janela < ?", (janela - JANELA_PEDIDOS,))
 
 
 def verificar_bloqueio(db, chaves):
@@ -348,6 +403,7 @@ def quantidade(valor, maximo):
 
 
 def corpo(environ, limite=16_384):
+    tamanho = 0
     try:
         tamanho = int(environ.get("CONTENT_LENGTH") or 0)
         if environ.get("CONTENT_TYPE", "").split(";")[0] != "application/json" or not 0 < tamanho <= limite:
@@ -829,9 +885,131 @@ def api(environ, metodo, caminho):
     return resultado
 
 
+def pedidos_em_lotes(db, ultimo_serial):
+    """Use the primary-key index and bound row buffering for PostgreSQL too."""
+    cursor = 0
+    while cursor < ultimo_serial:
+        lote = executar(db, "SELECT serial, pedido FROM pedidos WHERE serial > ? AND serial <= ? ORDER BY serial LIMIT 200",
+                        (cursor, ultimo_serial)).fetchall()
+        if not lote:
+            break
+        yield from lote
+        cursor = lote[-1][0]
+
+
+def fila_paginada(environ, db):
+    """Devolve apenas uma página, sem materializar o histórico na memória."""
+    params = parse_qs(environ.get("QUERY_STRING", ""), keep_blank_values=True)
+    valor = lambda chave: params.get(chave, [""])[0]
+    limite = 25
+    def chave_cursor(nome):
+        bruto = valor(nome)
+        partes = bruto.split(":")
+        if len(partes) == 2 and all(re.fullmatch(r"-?[0-9]{1,18}", p) for p in partes):
+            return tuple(map(int, partes))
+        return None
+
+    etapa, inicio, fim = valor("step"), valor("start"), valor("end")
+    normalizar = lambda value: "".join(c for c in unicodedata.normalize("NFD", str(value or "")) if not unicodedata.combining(c)).lower().strip()
+    busca = normalizar(valor("q")[:240])
+    foco = valor("focus")[:40]
+    cursor = chave_cursor("after")
+    anteriores = chave_cursor("before")
+    crescente = etapa in ("waiting", "unreceived")
+    def ordem(pedido):
+        if crescente:
+            return (0, pedido["serial"])
+        return (int(bool(pedido.get("receivedBy"))), -pedido["serial"])
+
+    recentes = valor("since")
+    if re.fullmatch(r"[0-9]{1,18}", recentes):
+        # Informa o último serial observado, mesmo se já houver confirmação.
+        # Buscas periódicas não precisam reler todo o histórico para detectar novidades.
+        linhas = executar(db, "SELECT serial, pedido FROM pedidos WHERE serial > ? ORDER BY serial LIMIT ?", (int(recentes), 100))
+        vistos = [{"serial": serial, **json.loads(dados)} for serial, dados in linhas]
+        novos = [p for p in vistos if not p.get("receivedBy") and p.get("state") != "Entregue"]
+        return {"maxSerial": max((p["serial"] for p in vistos), default=int(recentes)), "arrivals": novos}
+
+    contagens = dict.fromkeys(("unreceived", "waiting", "Em produção", "Pronto para retirada", "Entregue"), 0)
+    meses, pagina, total, ocultos = set(), [], 0, 0
+    max_serial = db.execute("SELECT COALESCE(MAX(serial), 0) FROM pedidos").fetchone()[0]
+    horario_local = timezone(timedelta(hours=-3))
+    def data_entrega(pedido):
+        for evento in reversed(pedido.get("history") or []):
+            if evento.get("state") == "Entregue":
+                try:
+                    return datetime.fromtimestamp(evento["time"] / 1000, horario_local).date().isoformat()
+                except (KeyError, TypeError, ValueError, OverflowError, OSError):
+                    return ""
+        return ""
+
+    foco_pedido = None
+    if foco:
+        linha = executar(db, "SELECT serial, pedido FROM pedidos WHERE protocolo = ?", (foco,)).fetchone()
+        if linha:
+            foco_pedido = {"serial": linha[0], **json.loads(linha[1])}
+    foco_ordem = ordem(foco_pedido) if foco_pedido else None
+    for serial, dados in pedidos_em_lotes(db, max_serial):
+        p = {"serial": serial, **json.loads(dados)}
+        estado, recebido = p["state"], bool(p.get("receivedBy"))
+        entregue = estado == "Entregue"
+        espera = recebido and estado in ("Recebido", "Aguardando ajuste", "Em análise")
+        sem_recebimento = not recebido and not entregue
+        etapa_exibida = "Novo pedido" if estado == "Recebido" and not recebido else estado
+        dia = data_entrega(p) if entregue else ""
+        if dia:
+            meses.add(dia[:7])
+        no_periodo = bool(dia and inicio and fim and inicio <= dia <= fim)
+        for nome, conta in (("unreceived", sem_recebimento), ("waiting", espera),
+                            ("Em produção", estado == "Em produção"), ("Pronto para retirada", estado == "Pronto para retirada"),
+                            ("Entregue", no_periodo)):
+            contagens[nome] += int(conta)
+        itens = p.get("items", [{"material": p.get("material")}])
+        if busca and not any(busca in normalizar(v) for v in (p["id"], p.get("sector"), *(i.get("material") for i in itens))):
+            continue
+        if not etapa and entregue:
+            ocultos += 1
+        corresponde = (not entregue if not etapa else
+                       espera if etapa == "waiting" else sem_recebimento if etapa == "unreceived" else
+                       no_periodo if etapa == "Entregue" else etapa_exibida == etapa)
+        if not corresponde:
+            continue
+        total += 1
+        chave = ordem(p)
+        if (cursor and chave <= cursor) or (anteriores and chave >= anteriores) or (foco_ordem and chave < foco_ordem):
+            continue
+        insort(pagina, (tuple(-n for n in chave) if anteriores else chave, p))
+        if len(pagina) > limite + 1:
+            pagina.pop()
+    sobrando = len(pagina) > limite
+    pedidos = [p for _, p in pagina[:limite]]
+    if anteriores:
+        pedidos.reverse()
+    codificar = lambda p: ":".join(map(str, ordem(p)))
+    segredo = segredo_links(db)
+    return {"orders": [com_link_pdf(p, segredo) for p in pedidos], "counts": contagens, "total": total,
+            "hiddenDelivered": ocultos, "months": sorted(meses, reverse=True), "maxSerial": max_serial,
+            "previous": codificar(pedidos[0]) if pedidos and (sobrando if anteriores else cursor or foco_ordem) else "",
+            "next": codificar(pedidos[-1]) if pedidos and (sobrando or anteriores) else ""}
+
+
 def rotas(environ, metodo, caminho, avisos):
     correspondencia = re.fullmatch(r"/api/orders/(GRA-[A-F0-9]{16})/status", caminho)
     conta = re.fullmatch(r"/api/users/([a-z0-9._-]{3,80})", caminho)
+    if metodo == "POST" and caminho == "/api/orders":
+        ip = endereco(environ)
+        # Persiste inclusive tentativas inválidas, antes de ler/processar o corpo.
+        with banco() as db:
+            if isinstance(db, sqlite3.Connection):
+                criar_tabelas_equipe(db)
+            consumir_cota_pedido(db, ip)
+        dados = corpo(environ, LIMITE_CORPO_PEDIDO)
+        with banco() as db:
+            if dados.get("pdf") is not None:
+                consumir_cota_pedido(db, ip, pdf=True)
+            pedido = registrar(db, dados)
+            preparar_avisos(db, aviso_pedido_novo(db, pedido), avisos)
+            return "201 Created", pedido
     with banco() as db:
         if isinstance(db, sqlite3.Connection):
             criar_tabelas_equipe(db)
@@ -882,7 +1060,7 @@ def rotas(environ, metodo, caminho, avisos):
                 "production": sum(p.get("state") == "Em produção" for p in pedidos),
                 "ready": sum(p.get("state") == "Pronto para retirada" for p in pedidos),
                 "delivered": sum(p.get("state") == "Entregue" for p in pedidos),
-                "bySector": sorted([[sector, sum(p.get("sector") == sector for p in pedidos)] for sector in {p.get("sector") for p in pedidos}], key=lambda row: -row[1]),
+                "bySector": Counter(p.get("sector") for p in pedidos).most_common(),
                 "requests": [
                     {"id": p.get("id"), "sector": p.get("sector", ""), "requester": p.get("requester", ""),
                      "material": item["material"], "quantity": item["quantity"], "printed": item.get("printed"),
@@ -977,14 +1155,12 @@ def rotas(environ, metodo, caminho, avisos):
         if metodo == "GET" and caminho == "/api/health":
             db.execute("SELECT 1").fetchone()
             return "200 OK", {"status": "ok"}
-        if metodo == "POST" and caminho == "/api/orders":
-            pedido = registrar(db, corpo(environ, LIMITE_CORPO_PEDIDO))
-            preparar_avisos(db, aviso_pedido_novo(db, pedido), avisos)
-            return "201 Created", pedido
         if metodo == "POST" and caminho == "/api/consult":
             protocolo = texto(corpo(environ), "id", 40, True).upper()
             return "200 OK", pedido_publico(buscar(db, protocolo))
         if metodo == "GET" and caminho == "/api/queue":
+            if environ.get("QUERY_STRING"):
+                return "200 OK", fila_paginada(environ, db)
             segredo = segredo_links(db)
             return "200 OK", [com_link_pdf({"serial": row[0], **json.loads(row[1])}, segredo) for row in db.execute(
                 "SELECT serial, pedido FROM pedidos ORDER BY serial"
@@ -995,6 +1171,11 @@ def rotas(environ, metodo, caminho, avisos):
             return "200 OK", com_link_pdf(pedido, segredo_links(db))
     raise Erro("404 Not Found", "Endereço não encontrado.")
 
+
+ASSETS_INTERFACE = {
+    "/assets/grafica.css": ("grafica.css", "text/css; charset=utf-8"),
+    "/assets/grafica.js": ("grafica.js", "text/javascript; charset=utf-8"),
+}
 
 IMAGENS = {
     "/assets/logo-socorrao-cor.png": "logo-socorrao-cor.png",
@@ -1035,6 +1216,10 @@ def application(environ, start_response):
             cache = "private, no-store"
             seguro = re.sub(r"[^A-Za-z0-9._ -]", "_", nome)
             extras.append(("Content-Disposition", f"inline; filename=\"{seguro}\"; filename*=UTF-8''{quote(nome)}"))
+        elif metodo == "GET" and caminho in ASSETS_INTERFACE:
+            arquivo, tipo = ASSETS_INTERFACE[caminho]
+            status = "200 OK"
+            resposta = (ROOT / "assets" / arquivo).read_bytes()
         elif metodo == "GET" and caminho in IMAGENS:
             status = "200 OK"
             tipo = "image/png"
@@ -1045,6 +1230,8 @@ def application(environ, start_response):
             resposta = json.dumps(objeto, ensure_ascii=False).encode()
     except Erro as erro:
         status = erro.status
+        if erro.retry_after is not None:
+            extras.append(("Retry-After", str(erro.retry_after)))
         resposta = json.dumps({"error": erro.mensagem}, ensure_ascii=False).encode()
     except sqlite3.OperationalError:
         status = "503 Service Unavailable"

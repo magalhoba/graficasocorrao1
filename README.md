@@ -1,6 +1,6 @@
 # Gráfica do Socorrão 1
 
-Sistema de solicitações de impressos do Hospital Municipal Djalma Marques. Cada setor abre pedidos e consulta o andamento por protocolo. A gráfica gerencia a fila (Enviado → Recebido → Em produção → Pronto → Entregue, com botões diretos no card para avançar cada etapa), informa a previsão, define, ao colocar o pedido em produção, quantas unidades de cada impresso vai imprimir (igual ou menor que o solicitado, por exemplo por falta de papel) e registra a entrega. O catálogo inicial reúne 362 nomes extraídos dos registros da gráfica e 88 setores. Os nomes legados ainda podem incluir variações a validar com a equipe.
+Sistema de solicitações de impressos do Hospital Municipal Djalma Marques. Cada setor abre pedidos e consulta o andamento por protocolo. A gráfica gerencia a fila (Enviado → Recebido → Em produção → Pronto → Entregue, com botões diretos no card para avançar cada etapa), informa a previsão, define, ao colocar o pedido em produção, quantas unidades de cada impresso vai imprimir (igual ou menor que o solicitado, por exemplo por falta de papel) e registra a entrega. O sistema oferece 88 setores. O catálogo oficial em produção foi implantado com 131 impressos em dezembro de 2026; a equipe pode atualizar essa lista. Uma instalação SQLite nova usa a lista histórica de 362 nomes como base para teste. Essa diferença não indica que o catálogo em produção mudou.
 
 ## Teste local
 
@@ -25,14 +25,14 @@ Abra http://127.0.0.1:8080. Em **Fila da gráfica**, entre com o usuário `admin
 
 ## Vercel com PostgreSQL
 
-Na Vercel, o `main.py` expõe um app Flask que repassa todas as requisições para `app:application`. O roteamento fica só em `app.py`, então novas rotas funcionam localmente e na Vercel sem outra alteração. Para validar esse caminho, instale o Flask e rode `python3 test_main.py`. O `python3 smoke_test.py` testa `app.py` diretamente.
+Na Vercel, o `main.py` expõe um app Flask que repassa todas as requisições para `app:application`. O roteamento fica só em `app.py`, então novas rotas funcionam localmente e na Vercel sem outra alteração. Os testes cobrem o app Flask e a entrada WSGI direta. Rode `python3 -m pytest -q` com as dependências do projeto e `pytest` instalados. A CI usa SQLite temporário e PostgreSQL 17 descartável, sem segredos de produção e sem enviar notificações reais. A suíte PostgreSQL é ignorada fora da CI se `GRAFICA_TEST_PG_PORT` não estiver definida.
 
 1. Na Vercel, importe o repositório `magalhoba/graficasocorrao1` da branch `main`, usando a raiz do projeto.
 2. Conecte um banco PostgreSQL ao projeto. Uma opção é a integração Neon na aba **Storage**. Use uma URL de conexão com pool, quando disponível. A aplicação aceita `DATABASE_URL` ou `POSTGRES_URL`.
 3. Defina `GRAFICA_SENHA_EQUIPE` nas variáveis de ambiente do projeto. Essa senha permite o acesso inicial do usuário `administrador`, que cadastra as contas individuais da equipe. Ela deixa de funcionar assim que existir uma conta individual com perfil Administrador ativa.
 4. Faça o deploy ou o redeploy depois de salvar as variáveis. O primeiro acesso à API inicializa a tabela de pedidos no PostgreSQL.
 
-Teste um pedido fictício de ponta a ponta e confirme que ele continua acessível após um novo deploy. Use um banco separado caso habilite o ambiente de Preview. A hospedagem inicia um banco novo. Se já houver pedidos reais no SQLite local, importe-os antes de começar a trabalhar no novo endereço.
+Antes de publicar, valide um pedido fictício de ponta a ponta em uma prévia conectada a um banco de teste separado. Nunca aponte a prévia para o banco de produção. Uma implantação reutiliza o banco indicado pela URL; não cria um banco separado por si só.
 
 ## SQLite e instalação na rede local
 
@@ -44,7 +44,11 @@ Para uso na rede do hospital, inicialize o banco com `python app.py --init-only`
 
 As sessões individuais duram oito horas e são encerradas pelo botão Encerrar acesso. Cada atualização registra a identidade da conta autenticada. O botão Confirmar recebimento grava o responsável e a data antes de liberar as mudanças de etapa. Pedidos antigos exibem o histórico já existente e podem receber a confirmação da equipe.
 
-Em Ajustes, a equipe pode adicionar impressos ao catálogo compartilhado. Só o administrador pode editar o nome ou apagar um impresso (a API responde 403 para os demais, em `POST /api/catalog/edit` e `POST /api/catalog/delete`). Os 362 impressos iniciais ficam em `catalogo_base.py` e são gravados no banco uma única vez; depois disso o catálogo vive só no banco, então um impresso apagado não volta sozinho. Os pedidos guardam o nome do impresso como texto, por isso editar ou apagar um impresso não altera pedidos antigos. Novas contas são cadastradas pelo administrador, com senhas de pelo menos dez caracteres armazenadas por hash PBKDF2.
+Em **Ajustes**, administradores e integrantes com a permissão de gerenciar o catálogo podem editar ou apagar impressos; o sistema também permite que a equipe adicione impressos. Os nomes são normalizados em caixa alta. Os pedidos já emitidos guardam o texto original, por isso editar ou apagar um item do catálogo não muda o histórico.
+
+O catálogo é persistido no banco. A instalação SQLite começa com `catalogo_base.py`; a migração de produção na Vercel usa o catálogo conferido em `catalogo_oficial_20261216.py` quando a lista legada confere, preservando uma cópia da anterior. Depois da inicialização, um item apagado não volta sozinho. Mantenha as migrações históricas enquanto forem necessárias para instalações e atualizações antigas.
+
+O administrador cadastra as contas individuais. Novas senhas ou trocas aceitam de 6 a 10 caracteres, usando letras, números ou ambos, sem espaços ou símbolos. As senhas usam hash PBKDF2; as senhas já existentes não são alteradas. O campo opcional **Nome abreviado** aparece nos novos registros do histórico; o histórico anterior não é reescrito.
 
 ## Segurança do acesso
 
@@ -68,3 +72,10 @@ Não é preciso configurar nada na Vercel: o par de chaves VAPID é criado no pr
 ## PDF enviado pelo setor
 
 Na nova solicitação, o setor pode marcar "Se quiser enviar o arquivo em PDF para a gráfica, clique aqui" e anexar um PDF de até 3 MB (para impressos que não estão no catálogo). O arquivo fica no próprio banco, na tabela `arquivos` (`BYTEA` no PostgreSQL), porque o disco da Vercel é temporário e a Vercel aceita no máximo 4,5 MB por requisição. A consulta pública mostra só o nome do arquivo; a equipe recebe na fila um link assinado (válido por 12 horas e renovado a cada atualização da fila) para abrir o PDF numa nova aba. `python3 test_pdf.py` testa envio, limites e o link.
+
+
+## Fila e migração opcional
+
+A tela consulta 25 pedidos por página, com filtros e ordenação preservados. Pedidos entregues continuam no histórico e os relatórios mantêm o formato existente. A proteção contra excesso de pedidos e PDFs usa contadores em uma tabela separada: [limites e configuração](LIMITES_PEDIDOS.md).
+
+Os scripts em `migrations/` preparam colunas auxiliares de setor, etapa, data e urgência. Eles não são executados no deploy e não substituem nem apagam os pedidos em JSON. Antes de rodá-los para dados reais, confira volume, bloqueios de escrita, backup e janela de manutenção. A fila funciona sem essa migração. Mantenha a migração no ambiente de teste se os ganhos da paginação já forem suficientes.

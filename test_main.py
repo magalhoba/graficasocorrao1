@@ -30,6 +30,12 @@ with tempfile.TemporaryDirectory() as pasta:
     assert status == 200 and resposta.mimetype == "text/html"
     assert resposta.data == (aplicacao.ROOT / "index.html").read_bytes()
     assert "frame-ancestors 'none'" in resposta.headers["Content-Security-Policy"]
+    for rota, mime in [("/assets/grafica.css", "text/css"), ("/assets/grafica.js", "text/javascript")]:
+        status, asset = chamar("GET", rota)
+        assert status == 200 and asset.mimetype == mime and asset.data
+        assert asset.headers["X-Content-Type-Options"] == "nosniff"
+        assert rota.encode() in resposta.data
+
 
     assert chamar("GET", "/api/health")[0] == 200
     assert chamar("GET", "/api/catalog")[0] == 200
