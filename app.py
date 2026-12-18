@@ -20,7 +20,7 @@ import time
 import unicodedata
 from wsgiref.simple_server import make_server
 
-from fila_migracao import aplicar as migrar_indice_fila
+from fila_migracao import CHAVE as VERSAO_INDICE_FILA, aplicar as migrar_indice_fila
 import push
 from catalogo_base import IMPRESSOS as IMPRESSOS_BASE
 from catalogo_oficial_20261216 import IMPRESSOS as IMPRESSOS_OFICIAIS
@@ -1197,6 +1197,10 @@ def rotas(environ, metodo, caminho, avisos):
             autor = equipe(environ, db)
         if metodo == "GET" and caminho == "/api/health":
             db.execute("SELECT 1").fetchone()
+            if environ.get("QUERY_STRING") == "schema=fila":
+                aplicada = bool(executar(db, "SELECT 1 FROM configuracao WHERE chave = ?",
+                                          (VERSAO_INDICE_FILA,)).fetchone())
+                return "200 OK", {"status": "ok", "filaIndexada": aplicada}
             return "200 OK", {"status": "ok"}
         if metodo == "POST" and caminho == "/api/consult":
             protocolo = texto(corpo(environ), "id", 40, True).upper()

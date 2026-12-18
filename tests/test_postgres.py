@@ -91,6 +91,7 @@ def test_postgres_migracao_cotas_e_fila(monkeypatch):
             monkeypatch.setattr(grafica, "_schema_ready", False)
             with app.test_client() as cliente:
                 assert cliente.get("/api/health").status_code == 200
+                assert cliente.get("/api/health?schema=fila").get_json() == {"status": "ok", "filaIndexada": True}
                 indexado = [cliente.get("/api/queue" + caso, headers=headers).get_json() for caso in casos]
             assert indexado == fallback
             with psycopg.connect(isolado) as db:
