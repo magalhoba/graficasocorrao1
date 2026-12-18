@@ -314,3 +314,46 @@ input:focus,select:focus,textarea:focus{border-color:transparent;box-shadow:0 0 
   outline:2px solid #9feafa;
   outline-offset:2px;
 }
+
+/* Destaca a leitura rápida da fila interna; datas e previsão seguem neutras. */
+.order-field-key {
+  background: #efedff;
+  border: 1px solid #dcd6ff;
+  border-inline-start: 3px solid #7361ee;
+  border-radius: 14px;
+  padding: .68rem .78rem;
+  min-width: 0;
+}
+.order-field-key .order-label { color: #49417a; font-weight: 700; }
+.order-field-key strong {
+  color: #35217b;
+  font-size: 1.05rem;
+  font-weight: 750;
+  overflow-wrap: anywhere;
+}
+.order-field-quantity {
+  background: #e3f5fd;
+  border-color: #b1dcef;
+  border-inline-start-color: #087baa;
+}
+.order-field-quantity .order-label { color: #165776; }
+.order-field-quantity strong { color: #104463; font-size: 1.18rem; font-variant-numeric: tabular-nums; }
+
+:root[data-theme=dark] .order-field-key {
+  background: #29224b;
+  border-color: #493a7a;
+  border-inline-start-color: #a592ff;
+}
+:root[data-theme=dark] .order-field-key .order-label { color: #cbbdff; }
+:root[data-theme=dark] .order-field-key strong { color: #eee7ff; }
+:root[data-theme=dark] .order-field-quantity {
+  background: #152f48;
+  border-color: #2d5878;
+  border-inline-start-color: #61d5fc;
+}
+:root[data-theme=dark] .order-field-quantity .order-label { color: #a7ddf5; }
+:root[data-theme=dark] .order-field-quantity strong { color: #d4f4ff; }
+
+@media (max-width: 520px) {
+  .order-field-quantity { grid-column: 1 / -1; }
+}
