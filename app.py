@@ -1041,6 +1041,16 @@ def fila_paginada(environ, db):
             "next": codificar(pedidos[-1]) if pedidos and (sobrando or anteriores) else ""}
 
 
+def entregue_por_item(pedido, indice):
+    entrega = pedido.get("delivery") or {}
+    valores = entrega.get("items") or []
+    if indice < len(valores):
+        return valores[indice]
+    if len(pedido.get("items") or []) <= 1:
+        return entrega.get("quantity")
+    return None
+
+
 def conversa(environ, avisos):
     # Transação independente para contar inclusive credenciais inválidas.
     agora = int(time.time())
@@ -1172,11 +1182,14 @@ def rotas(environ, metodo, caminho, avisos):
                     {"id": p.get("id"), "sector": p.get("sector", ""), "requester": p.get("requester", ""),
                      "material": item["material"], "quantity": item["quantity"], "printed": item.get("printed"),
                      "map": item.get("map"), "printedMap": item.get("printedMap"),
+                     "receivedAt": p.get("receivedAt"), "estimate": p.get("estimate"),
+                     "steps": [[e["state"], e["time"]] for e in p.get("history", [])],
+                     "deliveredUnits": entregue_por_item(p, idx),
                      "state": p.get("state", ""),
                      "urgent": p.get("urgent", False), "needed": p.get("needed", ""),
                      "time": p.get("history", [{}])[0].get("time"),
                      "receivedBy": (p.get("receivedBy") or {}).get("name", "")}
-                    for p in pedidos for item in (p.get("items") or [{"material": p.get("material", ""), "quantity": p.get("quantity", 0)}])
+                    for p in pedidos for idx, item in enumerate(p.get("items") or [{"material": p.get("material", ""), "quantity": p.get("quantity", 0)}])
                 ],
                 "deliveries": [
                     {"id": p.get("id"), "sector": p.get("sector", ""), "material": item["material"],
