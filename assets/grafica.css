@@ -357,3 +357,4 @@ input:focus,select:focus,textarea:focus{border-color:transparent;box-shadow:0 0 
 @media (max-width: 520px) {
   .order-field-quantity { grid-column: 1 / -1; }
 }
+.chat{margin-block:1rem;padding:1rem;border:1px solid #419ca580;border-radius:14px;overflow-wrap:anywhere}.chat summary{font-weight:700;cursor:pointer}.chat>*+*{margin-top:.8rem}.chat [aria-live]{max-height:20rem;overflow:auto}

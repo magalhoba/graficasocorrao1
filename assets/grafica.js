@@ -526,6 +526,69 @@ function orderMilestones(order) {
   }
   return summary;
 }
+function chatPanel(order, staff) {
+  const box = element('details', '', 'chat');
+  box.open = Boolean(order.chatKey);
+  box.append(element('summary', 'Conversa e PDF do pedido'));
+  const key = element('input', '');
+  key.type = order.chatKey ? 'text' : 'password';
+  key.value = order.chatKey || '';
+  key.autocomplete = 'off';
+  if (!staff) box.append(field(order.chatKey ? 'Guarde a chave privada agora. Ela só aparece uma vez.' : 'Chave privada recebida no cadastro', key));
+  const log = element('div', '');
+  log.setAttribute('aria-live','polite');
+  const compose = element('div', '');
+  compose.hidden = true;
+  const message = element('textarea', '');
+  message.maxLength = 800;
+  const actions = element('div', '', 'actions');
+  function action(label, task, parent=actions) {
+    const button = element('button', label);
+    button.type = 'button';
+    button.onclick = async () => {
+      button.disabled = true;
+      try { await task(); } catch(error) { log.replaceChildren(element('p',error.message)); }
+      finally { button.disabled = false; }
+    };
+    parent.append(button);
+  }
+  async function load(extra={}) {
+    const data = {id:order.id, ...extra};
+    if (!staff) data.key = key.value.trim();
+    const result = await api('/api/chat', {staff,data});
+    log.replaceChildren();
+    if (result.pdf) {
+      const link = element('a','Abrir PDF autorizado');
+      link.href = result.pdf;
+      link.target = '_blank';
+      link.rel = 'noreferrer';
+      log.append(link);
+    }
+    if (!result.messages.length) log.append(element('p','Nenhuma mensagem.'));
+    for (const m of result.messages) {
+      const line = element('p',m.text);
+      line.prepend(element('strong',(m.private?'Privada · ':'')+m.author+' · '+stamp(m.time)+' — '));
+      log.append(line);
+    }
+    compose.hidden = false;
+    if (extra.message) message.value = '';
+  }
+  action('Abrir / atualizar conversa',()=>load(),box);
+  compose.append(field('Mensagem · não inclua dados de pacientes',message),actions);
+  action(staff?'Enviar ao setor':'Enviar à gráfica',()=>load({message:message.value}));
+  if (staff) action('Salvar nota privada',()=>load({message:message.value,private:true}));
+  else if (pushSupported()) for (const stop of [false,true]) {
+    action(stop?'Desativar avisos do chat':'Ativar avisos do chat',async()=>{
+      if (!stop && await Notification.requestPermission() !== 'granted') throw Error('Permita notificações no navegador.');
+      const sub = await pushSubscription(!stop);
+      if (sub) await load({subscription:sub.toJSON(),stop});
+      notice(stop?'Avisos do chat desligados.':'Avisos do chat ligados.');
+    });
+  }
+  box.append(log,compose);
+  return box;
+}
+
 function orderCard(order, staff) {
   const card = element('article', '', 'order');
   if (staff) card.dataset.orderId = order.id;
@@ -643,6 +706,7 @@ function orderCard(order, staff) {
     card.append(receive);
   }
   if (staff && order.receivedBy && order.state !== 'Entregue') card.append(quickAction(order), editor(order));
+  card.append(chatPanel(order,staff));
   return card;
 }
 // Cada linha do histórico diz o que aconteceu, quando e quem fez (quem confirmou, produziu, entregou...).
@@ -1348,6 +1412,53 @@ function reportBars(id, rows) {
   }));
   if (!rows.length) $(id).append(element('p','Sem entregas para os filtros selecionados.','muted'));
 }
+function reportIndicators(rows) {
+  const orders = new Map();
+  const csv = [['Protocolo','Setor','Impresso','Solicitado','Planejado em aberto','Produzido','Entregue','Necessidade','Previsão','Pronto em','Recebimento (min)','Fila (min)','Produção (min)','Retirada (min)','Retornos à produção']];
+  const minutes = (a,b) => a && b && b>=a ? Math.round((b-a)/60000) : null;
+  function day(time) {
+    const d = deliveryDate({time});
+    return d ? [d.year,d.month,d.day].join('-') : '';
+  }
+  let planned=0, produced=0, delivered=0;
+  for (const r of rows) {
+    const first = state => r.steps.find(([s])=>s===state)?.[1];
+    const start = first('Em produção'), ready = first('Pronto para retirada'), end = first('Entregue');
+    const done = ['Pronto para retirada','Entregue'].includes(r.state);
+    const returns = r.steps.filter(([s],i,a)=>s==='Em produção' && a[i-1]?.[0]!==s).length;
+    const times = [minutes(r.time,r.receivedAt),minutes(r.receivedAt,start),minutes(start,ready),minutes(ready,end)];
+    const rework = Math.max(0,returns-1);
+    orders.set(r.id,{times,rework,deadline:r.estimate,ready:day(ready),done});
+    planned += done ? 0 : r.printed ?? 0;
+    produced += done ? r.printed ?? 0 : 0;
+    delivered += r.deliveredUnits ?? 0;
+    csv.push([r.id,r.sector,r.material,r.quantity,done?null:r.printed,done?r.printed:null,r.deliveredUnits,
+      r.needed,r.estimate,day(ready),...times,rework]);
+  }
+  $('report-csv').onclick = () => {
+    function quote(value) {
+      const safe = String(value ?? '').replace(/^\s*[=+@-]/,"'$&");
+      return '"' + safe.replaceAll('"','""') + '"';
+    }
+    const content = csv.map(row=>row.map(quote).join(';')).join('\r\n');
+    const link = element('a','');
+    link.href = URL.createObjectURL(new Blob(['\uFEFF',content],{type:'text/csv;charset=utf-8'}));
+    link.download = 'solicitacoes.csv';
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),10000);
+  };
+  const all = [...orders.values()], today = day(Date.now());
+  const averages = ['Recebimento','Fila','Produção com pausas','Retirada'].map((label,i)=>{
+    const values = all.map(o=>o.times[i]).filter(Number.isFinite);
+    return [label+' · média em min',values.length?Math.round(values.reduce((a,b)=>a+b)/values.length):'—'];
+  });
+  return [['Planejadas em aberto',planned],['Produzidas',produced],['Entregues dos pedidos selecionados',delivered],
+    ['Retornos à produção',all.reduce((n,o)=>n+o.rework,0)],
+    ['Prontos até a previsão',all.filter(o=>o.ready && o.deadline && o.ready<=o.deadline).length],
+    ['Prontos com atraso',all.filter(o=>o.ready && o.deadline && o.ready>o.deadline).length],
+    ['Abertos em atraso',all.filter(o=>!o.done && o.deadline && today>o.deadline).length],...averages];
+}
+
 function renderReport() {
   if (!reportData) return;
   const selected = reportData.deliveries.map(item => ({...item,parts:deliveryDate(item)})).filter(item => item.parts &&
@@ -1362,10 +1473,8 @@ function renderReport() {
     (!$('report-shift').value || deliveryShift(item.parts) === $('report-shift').value));
   const total = selected.reduce((sum,item) => sum+item.quantity,0);
   const requestedTotal = requests.reduce((sum,item) => sum+item.quantity,0);
-  // Soma o que a gráfica definiu imprimir ao colocar cada pedido em produção.
-  const printedTotal = requests.reduce((sum,item) => sum+(Number.isInteger(item.printed)?item.printed:0),0);
   const requestCount = new Set(requests.map(item=>item.id)).size;
-  $('report-metrics').replaceChildren(...[['Pedidos',requestCount],['Unidades solicitadas',requestedTotal],['Unidades a imprimir/impressas',printedTotal],['Unidades entregues',total],['Pedidos urgentes',new Set(requests.filter(item=>item.urgent).map(item=>item.id)).size],['Aguardando recebimento',new Set(requests.filter(item=>!item.receivedBy).map(item=>item.id)).size],['Entregas',new Set(selected.map(item=>item.id)).size]].map(([label,value])=>{
+  $('report-metrics').replaceChildren(...[['Pedidos',requestCount],['Unidades solicitadas',requestedTotal],...reportIndicators(requests),['Unidades por data de entrega',total],['Pedidos urgentes',new Set(requests.filter(item=>item.urgent).map(item=>item.id)).size],['Aguardando recebimento',new Set(requests.filter(item=>!item.receivedBy).map(item=>item.id)).size],['Entregas',new Set(selected.map(item=>item.id)).size]].map(([label,value])=>{
     const item=element('div','','report-stat');item.append(element('strong',value.toLocaleString('pt-BR')),element('span',label));return item;
   }));
   function grouped(items,key) {
@@ -1380,7 +1489,7 @@ function renderReport() {
   reportBars('report-months',monthNames.map((name,index)=>[name,selected.filter(item=>Number(item.parts.month)===index+1).reduce((sum,item)=>sum+item.quantity,0)]));
   $('report-request-rows').replaceChildren(...requests.sort((a,b)=>b.time-a.time).slice(0,100).map(item=>{
     const row=element('tr','');
-    for(const value of [stamp(item.time),item.id,item.sector,item.requester,item.material,item.quantity.toLocaleString('pt-BR')+(item.map?' · '+mapParts(item.map):''),Number.isInteger(item.printed)?item.printed.toLocaleString('pt-BR')+(item.printedMap?' · '+mapParts(item.printedMap):''):'—',item.state==='Recebido'&&!item.receivedBy?'Novo pedido':item.state,item.receivedBy||'Aguardando'])row.append(element('td',value));
+    for(const value of [stamp(item.time),item.id,item.sector,item.requester,item.material,item.quantity.toLocaleString('pt-BR')+(item.map?' · '+mapParts(item.map):''),Number.isInteger(item.printed)?(['Pronto para retirada','Entregue'].includes(item.state)?'Produzido · ':'Plano · ')+item.printed.toLocaleString('pt-BR')+(item.printedMap?' · '+mapParts(item.printedMap):''):'—',item.state==='Recebido'&&!item.receivedBy?'Novo pedido':item.state,item.receivedBy||'Aguardando'])row.append(element('td',value));
     return row;
   }));
   $('report-rows').replaceChildren(...selected.sort((a,b)=>b.time-a.time).slice(0,100).map(item=>{

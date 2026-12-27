@@ -161,6 +161,11 @@ def criar_tabelas_equipe(db):
     # Notificações push: cada aparelho inscrito (login preenchido = aparelho da equipe)
     # e os protocolos que ele acompanha.
     db.execute("CREATE TABLE IF NOT EXISTS configuracao (chave TEXT PRIMARY KEY, valor TEXT NOT NULL)")
+    db.execute("CREATE TABLE IF NOT EXISTS chat_acesso (protocolo TEXT PRIMARY KEY, digest TEXT NOT NULL)")
+    db.execute("CREATE TABLE IF NOT EXISTS chat_cotas (ip TEXT, minuto BIGINT, usos INTEGER, PRIMARY KEY(ip,minuto))")
+    db.execute("CREATE TABLE IF NOT EXISTS chat_mensagens (protocolo TEXT, instante BIGINT, autor TEXT, conteudo TEXT, interna INTEGER)")
+    db.execute("CREATE INDEX IF NOT EXISTS chat_ordem ON chat_mensagens(protocolo,instante)")
+    db.execute("CREATE TABLE IF NOT EXISTS chat_push (protocolo TEXT, endpoint TEXT, PRIMARY KEY(protocolo,endpoint))")
     db.execute("CREATE TABLE IF NOT EXISTS push_inscricoes (endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL, login TEXT, criado BIGINT NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS push_pedidos (endpoint TEXT NOT NULL, protocolo TEXT NOT NULL, PRIMARY KEY (endpoint, protocolo))")
     semear_catalogo(db)
@@ -1036,7 +1041,72 @@ def fila_paginada(environ, db):
             "next": codificar(pedidos[-1]) if pedidos and (sobrando or anteriores) else ""}
 
 
+def entregue_por_item(pedido, indice):
+    entrega = pedido.get("delivery") or {}
+    valores = entrega.get("items") or []
+    if indice < len(valores):
+        return valores[indice]
+    if len(pedido.get("items") or []) <= 1:
+        return entrega.get("quantity")
+    return None
+
+
+def conversa(environ, avisos):
+    # Transação independente para contar inclusive credenciais inválidas.
+    agora = int(time.time())
+    with banco() as db:
+        if isinstance(db, sqlite3.Connection):
+            criar_tabelas_equipe(db)
+        executar(db, "DELETE FROM chat_cotas WHERE minuto < ?", (agora // 60 - 1,))
+        usos = executar(db, """INSERT INTO chat_cotas VALUES (?, ?, 1)
+            ON CONFLICT(ip,minuto) DO UPDATE SET usos=chat_cotas.usos+1 RETURNING usos""",
+            (endereco(environ), agora // 60)).fetchone()[0]
+    if usos > 60:
+        raise Erro("429 Too Many Requests", "Aguarde um minuto para acessar o chat.")
+    dados = corpo(environ)
+    protocolo = texto(dados, "id", 40, True).upper()
+    with banco() as db:
+        autor = equipe(environ, db) if environ.get("HTTP_AUTHORIZATION") else None
+        if not autor:
+            chave = texto(dados, "key", 64)
+            linha = executar(db, "SELECT digest FROM chat_acesso WHERE protocolo=?", (protocolo,)).fetchone()
+            if not linha or not hmac.compare_digest(linha[0], hashlib.sha256(chave.encode()).hexdigest()):
+                raise Erro("403 Forbidden", "Chave do pedido inválida.")
+        pedido = buscar(db, protocolo)
+        interna = dados.get("private") is True
+        if interna and not autor:
+            raise Erro("403 Forbidden", "Nota exclusiva da equipe.")
+        if not autor and "subscription" in dados:
+            endpoint = salvar_inscricao(db, dados)
+            if dados.get("stop"):
+                executar(db, "DELETE FROM chat_push WHERE protocolo=? AND endpoint=?", (protocolo, endpoint))
+            else:
+                executar(db, "INSERT INTO chat_push VALUES (?,?) ON CONFLICT DO NOTHING", (protocolo, endpoint))
+        mensagem = texto(dados, "message", 800, "message" in dados)
+        if mensagem:
+            executar(db, "INSERT INTO chat_mensagens VALUES (?,?,?,?,?)",
+                     (protocolo, time.time_ns(), nome_publico(autor) if autor else "Setor", mensagem, int(interna)))
+            if not interna:
+                if autor:
+                    linhas = executar(db, """SELECT i.endpoint,i.p256dh,i.auth FROM push_inscricoes i
+                        JOIN chat_push c ON i.endpoint=c.endpoint WHERE c.protocolo=?""", (protocolo,))
+                    destinos = [dict(zip(("endpoint","p256dh","auth"), row)) for row in linhas]
+                else:
+                    destinos = [d for d, _ in aviso_pedido_novo(db, pedido)]
+                aviso = {"title": "Gráfica", "body": "Nova mensagem no pedido", "tag": "chat-" + protocolo,
+                         "kind": "order" if autor else "team", "url": "/?protocolo=" + protocolo if autor else "/?fila"}
+                preparar_avisos(db, [(d, aviso) for d in destinos], avisos)
+        linhas = executar(db, """SELECT instante,autor,conteudo,interna FROM chat_mensagens
+            WHERE protocolo=? AND interna<=? ORDER BY instante DESC LIMIT 100""", (protocolo, int(bool(autor))))
+        mensagens = [{"time": t // 1000000, "author": a, "text": m, "private": bool(i)}
+                     for t,a,m,i in linhas]
+        pdf = com_link_pdf(pedido, segredo_links(db)).get("attachment")
+        return "200 OK", {"messages": mensagens[::-1], "pdf": pdf and pdf["url"]}
+
+
 def rotas(environ, metodo, caminho, avisos):
+    if metodo == "POST" and caminho == "/api/chat":
+        return conversa(environ, avisos)
     correspondencia = re.fullmatch(r"/api/orders/(GRA-[A-F0-9]{16})/status", caminho)
     conta = re.fullmatch(r"/api/users/([a-z0-9._-]{3,80})", caminho)
     if metodo == "POST" and caminho == "/api/orders":
@@ -1051,6 +1121,10 @@ def rotas(environ, metodo, caminho, avisos):
             if dados.get("pdf") is not None:
                 consumir_cota_pedido(db, ip, pdf=True)
             pedido = registrar(db, dados)
+            chave = secrets.token_urlsafe(32)
+            executar(db, "INSERT INTO chat_acesso VALUES (?,?)",
+                     (pedido["id"], hashlib.sha256(chave.encode()).hexdigest()))
+            pedido["chatKey"] = chave
             preparar_avisos(db, aviso_pedido_novo(db, pedido), avisos)
             return "201 Created", pedido
     with banco() as db:
@@ -1108,11 +1182,14 @@ def rotas(environ, metodo, caminho, avisos):
                     {"id": p.get("id"), "sector": p.get("sector", ""), "requester": p.get("requester", ""),
                      "material": item["material"], "quantity": item["quantity"], "printed": item.get("printed"),
                      "map": item.get("map"), "printedMap": item.get("printedMap"),
+                     "receivedAt": p.get("receivedAt"), "estimate": p.get("estimate"),
+                     "steps": [[e["state"], e["time"]] for e in p.get("history", [])],
+                     "deliveredUnits": entregue_por_item(p, idx),
                      "state": p.get("state", ""),
                      "urgent": p.get("urgent", False), "needed": p.get("needed", ""),
                      "time": p.get("history", [{}])[0].get("time"),
                      "receivedBy": (p.get("receivedBy") or {}).get("name", "")}
-                    for p in pedidos for item in (p.get("items") or [{"material": p.get("material", ""), "quantity": p.get("quantity", 0)}])
+                    for p in pedidos for idx, item in enumerate(p.get("items") or [{"material": p.get("material", ""), "quantity": p.get("quantity", 0)}])
                 ],
                 "deliveries": [
                     {"id": p.get("id"), "sector": p.get("sector", ""), "material": item["material"],
