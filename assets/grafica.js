@@ -526,6 +526,69 @@ function orderMilestones(order) {
   }
   return summary;
 }
+function chatPanel(order, staff) {
+  const box = element('details', '', 'chat');
+  box.open = Boolean(order.chatKey);
+  box.append(element('summary', 'Conversa e PDF do pedido'));
+  const key = element('input', '');
+  key.type = order.chatKey ? 'text' : 'password';
+  key.value = order.chatKey || '';
+  key.autocomplete = 'off';
+  if (!staff) box.append(field(order.chatKey ? 'Guarde a chave privada agora. Ela só aparece uma vez.' : 'Chave privada recebida no cadastro', key));
+  const log = element('div', '');
+  log.setAttribute('aria-live','polite');
+  const compose = element('div', '');
+  compose.hidden = true;
+  const message = element('textarea', '');
+  message.maxLength = 800;
+  const actions = element('div', '', 'actions');
+  function action(label, task, parent=actions) {
+    const button = element('button', label);
+    button.type = 'button';
+    button.onclick = async () => {
+      button.disabled = true;
+      try { await task(); } catch(error) { log.replaceChildren(element('p',error.message)); }
+      finally { button.disabled = false; }
+    };
+    parent.append(button);
+  }
+  async function load(extra={}) {
+    const data = {id:order.id, ...extra};
+    if (!staff) data.key = key.value.trim();
+    const result = await api('/api/chat', {staff,data});
+    log.replaceChildren();
+    if (result.pdf) {
+      const link = element('a','Abrir PDF autorizado');
+      link.href = result.pdf;
+      link.target = '_blank';
+      link.rel = 'noreferrer';
+      log.append(link);
+    }
+    if (!result.messages.length) log.append(element('p','Nenhuma mensagem.'));
+    for (const m of result.messages) {
+      const line = element('p',m.text);
+      line.prepend(element('strong',(m.private?'Privada · ':'')+m.author+' · '+stamp(m.time)+' — '));
+      log.append(line);
+    }
+    compose.hidden = false;
+    if (extra.message) message.value = '';
+  }
+  action('Abrir / atualizar conversa',()=>load(),box);
+  compose.append(field('Mensagem · não inclua dados de pacientes',message),actions);
+  action(staff?'Enviar ao setor':'Enviar à gráfica',()=>load({message:message.value}));
+  if (staff) action('Salvar nota privada',()=>load({message:message.value,private:true}));
+  else if (pushSupported()) for (const stop of [false,true]) {
+    action(stop?'Desativar avisos do chat':'Ativar avisos do chat',async()=>{
+      if (!stop && await Notification.requestPermission() !== 'granted') throw Error('Permita notificações no navegador.');
+      const sub = await pushSubscription(!stop);
+      if (sub) await load({subscription:sub.toJSON(),stop});
+      notice(stop?'Avisos do chat desligados.':'Avisos do chat ligados.');
+    });
+  }
+  box.append(log,compose);
+  return box;
+}
+
 function orderCard(order, staff) {
   const card = element('article', '', 'order');
   if (staff) card.dataset.orderId = order.id;
@@ -643,6 +706,7 @@ function orderCard(order, staff) {
     card.append(receive);
   }
   if (staff && order.receivedBy && order.state !== 'Entregue') card.append(quickAction(order), editor(order));
+  card.append(chatPanel(order,staff));
   return card;
 }
 // Cada linha do histórico diz o que aconteceu, quando e quem fez (quem confirmou, produziu, entregou...).
