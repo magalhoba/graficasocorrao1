@@ -195,19 +195,11 @@ for (const button of document.querySelectorAll('[data-view]')) button.addEventLi
 function renderSectors() {
   const select = $('sector');
   const chosen = select.value;
-  const query = normalizeSearch($('sector-search').value);
-  const terms = query.split(/\s+/).filter(Boolean);
-  const matches = catalog.sectors.filter(name => terms.every(word => normalizeSearch(name).includes(word)));
-  const options = matches.includes(chosen) || !chosen ? matches : [chosen, ...matches];
   const placeholder = element('option', 'Selecione o setor');
   placeholder.value = '';
-  select.replaceChildren(placeholder, ...options.map(name => element('option', name)));
-  select.value = chosen;
-  const status = $('sector-status');
-  status.textContent = matches.length ? matches.length + ' setor(es) encontrado(s).' : 'Nenhum setor encontrado.';
-  status.hidden = !query;
+  select.replaceChildren(placeholder, ...catalog.sectors.map(name => element('option', name)));
+  select.value = catalog.sectors.includes(chosen) ? chosen : '';
 }
-$('sector-search').addEventListener('input', renderSectors);
 renderSectors();
 for (const material of catalog.materials) $('materials').append(element('option', material));
 // Filtros dos cards de contagem: "Aguardando" (tudo antes da produção) e "Sem recebimento".
