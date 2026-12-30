@@ -21,7 +21,7 @@
 <section id="new" class="layout">
 <div class="card"><h2>Nova solicitação</h2>
 <form id="request"><div class="grid">
-<label for="sector">Setor<select name="sector" id="sector" required><option value="">Selecione o setor</option></select></label>
+<div class="sector-combobox"><label for="sector">Setor</label><div class="sector-control"><input name="sector" id="sector" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sector-options" autocomplete="off" spellcheck="false" required placeholder="Selecione ou digite o setor"><button type="button" id="sector-toggle" aria-label="Abrir lista de setores" aria-controls="sector-options" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg></button></div><ul id="sector-options" class="material-suggestions sector-options" role="listbox" aria-label="Setores disponíveis" hidden></ul><span id="sector-feedback" class="sector-feedback" role="status" aria-live="polite"></span></div>
 <label>Quem está solicitando<input name="requester" required maxlength="100" placeholder="Nome do solicitante"></label>
 <div class="wide"><div class="items-heading"><h3>Impressos solicitados</h3><button type="button" id="add-item">Adicionar impresso</button></div><div id="request-items" class="request-items"></div><datalist id="materials"></datalist></div>
 <label>Data em que precisa<input name="needed" type="date" required></label>

@@ -192,14 +192,102 @@ $('theme-toggle').addEventListener('click', () => {
 $('theme-toggle').setAttribute('aria-pressed', String(document.documentElement.dataset.theme === 'dark'));
 $('internal-access').addEventListener('click', () => show('queue'));
 for (const button of document.querySelectorAll('[data-view]')) button.addEventListener('click', () => show(button.dataset.view).catch(report));
-function renderSectors() {
-  const select = $('sector');
-  const chosen = select.value;
-  const placeholder = element('option', 'Selecione o setor');
-  placeholder.value = '';
-  select.replaceChildren(placeholder, ...catalog.sectors.map(name => element('option', name)));
-  select.value = catalog.sectors.includes(chosen) ? chosen : '';
+function sectorMatch(value) {
+  if (catalog.sectors.includes(value)) return value;
+  const term = normalizeSearch(value);
+  const matches = term ? catalog.sectors.filter(name => normalizeSearch(name) === term) : [];
+  return matches.length === 1 ? matches[0] : '';
 }
+function setupSectorPicker() {
+  const input = $('sector');
+  const list = $('sector-options');
+  const toggle = $('sector-toggle');
+  const feedback = $('sector-feedback');
+  let active = -1;
+  let matching = [];
+  const options = () => [...list.querySelectorAll('[role="option"]')];
+  const validate = () => {
+    const match = sectorMatch(input.value);
+    input.setCustomValidity(input.value && !match ? 'Selecione um setor cadastrado na lista.' : '');
+    return match;
+  };
+  const close = () => {
+    list.hidden = true;
+    active = -1;
+    input.setAttribute('aria-expanded', 'false');
+    input.removeAttribute('aria-activedescendant');
+    toggle.setAttribute('aria-expanded', 'false');
+    feedback.textContent = '';
+  };
+  const choose = (name) => {
+    input.value = name;
+    validate();
+    close();
+  };
+  const open = (all = false) => {
+    const terms = all ? [] : normalizeSearch(input.value).split(/\s+/).filter(Boolean);
+    matching = catalog.sectors.filter(name => terms.every(term => normalizeSearch(name).includes(term)));
+    active = -1;
+    input.removeAttribute('aria-activedescendant');
+    list.replaceChildren(...matching.map((name, index) => {
+      const item = element('li', name);
+      item.id = 'sector-option-' + index;
+      item.setAttribute('role', 'option');
+      item.setAttribute('aria-selected', 'false');
+      item.addEventListener('click', () => choose(name));
+      return item;
+    }));
+    if (!matching.length) {
+      const empty = element('li', 'Nenhum setor encontrado.');
+      empty.setAttribute('role', 'presentation');
+      list.append(empty);
+    }
+    list.hidden = false;
+    input.setAttribute('aria-expanded', 'true');
+    toggle.setAttribute('aria-expanded', 'true');
+    feedback.textContent = matching.length + ' setor(es) encontrado(s).';
+    list.scrollTop = 0;
+  };
+  const highlight = (index) => {
+    const items = options();
+    if (!items.length) return;
+    active = (index + items.length) % items.length;
+    items.forEach((item, i) => item.setAttribute('aria-selected', String(i === active)));
+    input.setAttribute('aria-activedescendant', items[active].id);
+    items[active].scrollIntoView({block:'nearest'});
+  };
+  list.addEventListener('mousedown', event => event.preventDefault());
+  toggle.addEventListener('mousedown', event => event.preventDefault());
+  toggle.addEventListener('click', () => {
+    const wasOpen = !list.hidden;
+    input.focus();
+    if (wasOpen) close(); else open(true);
+  });
+  input.addEventListener('focus', () => open(!!sectorMatch(input.value)));
+  input.addEventListener('click', () => { if (list.hidden) open(!!sectorMatch(input.value)); });
+  input.addEventListener('input', () => { validate(); open(); });
+  input.addEventListener('blur', () => {
+    const match = validate();
+    if (match) input.value = match;
+    close();
+  });
+  input.addEventListener('keydown', event => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (list.hidden) open(!!sectorMatch(input.value));
+      highlight(active < 0 ? (event.key === 'ArrowDown' ? 0 : matching.length - 1) : active + (event.key === 'ArrowDown' ? 1 : -1));
+    } else if (event.key === 'Enter' && !list.hidden) {
+      event.preventDefault();
+      const match = active >= 0 ? matching[active] : validate();
+      if (match) choose(match);
+    } else if (event.key === 'Escape' && !list.hidden) {
+      event.preventDefault();
+      close();
+    }
+  });
+  return () => { validate(); close(); };
+}
+const renderSectors = setupSectorPicker();
 renderSectors();
 for (const material of catalog.materials) $('materials').append(element('option', material));
 // Filtros dos cards de contagem: "Aguardando" (tudo antes da produção) e "Sem recebimento".
@@ -455,6 +543,7 @@ $('request').addEventListener('submit', async (event) => {
   const data = Object.fromEntries(new FormData(event.currentTarget));
   for (const key of ['sector','requester','specs','reason']) data[key] = data[key].trim();
   data.items = [...$('request-items').children].map(requestItem);
+  data.sector = sectorMatch(data.sector);
   if (!data.sector || !data.requester || data.items.some(item => !validRequestItem(item)) || (data.urgent && !data.reason)) {
     notice('Preencha setor, solicitante, impresso e, se houver urgência, a justificativa.');
     return;
