@@ -288,8 +288,6 @@ input:focus,select:focus,textarea:focus{border-color:transparent;box-shadow:0 0 
 .install-offer{padding:.6rem .9rem!important;font-size:.88rem;border-radius:16px!important}
 .install-offer button{min-height:44px;padding:.4rem .8rem}
 .check:has(input:focus-visible),button:focus-visible{outline:3px solid var(--green);outline-offset:3px}
-.sector-picker{display:grid;gap:.4rem}
-.sector-picker input,.sector-picker select{min-height:44px}
 :root[data-theme=dark] .badge.urgent{color:#ffca76}
 @media (forced-colors:active){h1,.metrics strong,.report-stat strong{color:CanvasText;background:none}}
 

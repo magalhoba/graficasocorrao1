@@ -21,7 +21,7 @@
 <section id="new" class="layout">
 <div class="card"><h2>Nova solicitação</h2>
 <form id="request"><div class="grid">
-<div class="sector-picker"><label for="sector-search">Buscar setor</label><input id="sector-search" type="search" placeholder="Digite parte do nome" autocomplete="off"><label for="sector">Setor</label><select name="sector" id="sector" required><option value="">Selecione o setor</option></select><small id="sector-status" role="status" hidden></small></div>
+<label for="sector">Setor<select name="sector" id="sector" required><option value="">Selecione o setor</option></select></label>
 <label>Quem está solicitando<input name="requester" required maxlength="100" placeholder="Nome do solicitante"></label>
 <div class="wide"><div class="items-heading"><h3>Impressos solicitados</h3><button type="button" id="add-item">Adicionar impresso</button></div><div id="request-items" class="request-items"></div><datalist id="materials"></datalist></div>
 <label>Data em que precisa<input name="needed" type="date" required></label>
